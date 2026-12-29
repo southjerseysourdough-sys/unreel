@@ -72,7 +72,7 @@ export function Queue({ dragging }: { dragging: boolean }) {
                 item={item}
                 key={item.id}
                 selected={item.id === selectedId}
-                stripWidth={wide ? 420 : 280}
+                stripWidth={wide ? 560 : 300}
               />
             ))}
           </AnimatePresence>

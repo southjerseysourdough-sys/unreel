@@ -111,7 +111,7 @@ function Strip({ item, width }: { item: Item; width: number }) {
           // Swapping to the peel has to be instant. Only the calm version fades.
           item.reveal === "peel" ? "transition-none" : "transition-opacity duration-300",
           stripHidden && "opacity-0",
-          !stripHidden && (item.phase === "ready" || item.phase === "queued") && "opacity-60",
+          !stripHidden && (item.phase === "ready" || item.phase === "queued") && "opacity-75",
           !stripHidden && item.phase === "cancelled" && "opacity-35 grayscale",
           !stripHidden && item.phase === "failed" && "opacity-35 grayscale",
         )}
@@ -242,7 +242,7 @@ export const Row = memo(function Row({
       <ContextMenu>
         <ContextMenuTrigger
           className={cn(
-            "group relative flex h-[68px] items-center gap-3.5 rounded-lg border px-3.5 transition-colors",
+            "group relative flex h-[68px] items-center gap-3.5 rounded-lg border pr-3 pl-3.5 transition-colors",
             selected ? "border-input bg-popover" : "border-transparent hover:bg-card",
           )}
         >
@@ -272,9 +272,6 @@ export const Row = memo(function Row({
             </div>
             <Details item={item} />
           </div>
-          <div className="pointer-events-none relative">
-            <Strip item={item} width={stripWidth} />
-          </div>
           <div className="relative flex w-[60px] shrink-0 justify-end gap-0.5">
             {item.phase === "done" && first ? (
               <IconButton label="Open folder" onClick={() => showInFolder(first.path)}>
@@ -299,6 +296,9 @@ export const Row = memo(function Row({
                 <X />
               </IconButton>
             )}
+          </div>
+          <div className="pointer-events-none relative">
+            <Strip item={item} width={stripWidth} />
           </div>
           {item.phase === "working" ? <BorderBeam duration={5} size={90} /> : null}
         </ContextMenuTrigger>

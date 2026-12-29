@@ -48,7 +48,7 @@ export function About({ open, onOpenChange }: { open: boolean; onOpenChange: (op
       <DialogContent className="flex h-[min(680px,85vh)] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="border-b px-6 py-5">
           <div className="flex items-center gap-3">
-            <Logo className="h-7 text-primary" />
+            <Logo className="h-7" />
             <DialogTitle className="font-display text-3xl leading-none font-extrabold tracking-wide uppercase">
               Unreel
             </DialogTitle>

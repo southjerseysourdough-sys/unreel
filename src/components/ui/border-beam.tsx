@@ -80,7 +80,7 @@ export const BorderBeam = ({
         style={
           {
             width: size,
-            offsetPath: `rect(0 auto auto 0 round 6px)`,
+            offsetPath: `rect(0 auto auto 0 round 4px)`,
             "--color-from": colorFrom,
             "--color-to": colorTo,
             ...style,

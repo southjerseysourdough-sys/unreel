@@ -7,9 +7,10 @@ export interface NoiseTextureProps extends ComponentProps<"svg"> {
   className?: string
   /**
    * `baseFrequency` for `feTurbulence`; higher values yield finer-grained noise.
+   * Two values ("0.003 0.8") stretch it into the streaks of brushed metal.
    * @default 0.4
    */
-  frequency?: number
+  frequency?: number | string
   /**
    * `numOctaves` for `feTurbulence`; more octaves add detail at smaller scales.
    * @default 6

@@ -2,6 +2,7 @@ import { FilePlus, FolderPlus, Info, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { HaloProgress } from "@/components/ui/halo-progress";
+import { NoiseTexture } from "@/components/ui/noise-texture";
 import { cancelAll, isBusy, useQueue } from "@/lib/queue";
 import { IconButton } from "./IconButton";
 import { Logo } from "./Logo";
@@ -36,6 +37,7 @@ function Overall() {
             <Square className="size-3! fill-current" />
             Cancel all
           </Button>
+          <span aria-hidden className="mr-1.5 h-5 w-px bg-border" />
         </motion.div>
       ) : null}
     </AnimatePresence>
@@ -44,16 +46,16 @@ function Overall() {
 
 export function TopBar({ empty, onAbout }: { empty: boolean; onAbout: () => void }) {
   return (
-    <header className="relative z-10 flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
-      <Logo className="h-5 text-primary" />
-      <h1 className="font-display text-[22px] leading-none font-extrabold tracking-wide uppercase">
+    <header className="gunmetal relative z-10 flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
+      <NoiseTexture className="opacity-25" frequency="0.002 0.9" octaves={2} slope={0.5} />
+      <Logo className="relative h-[22px]" />
+      <h1 className="metal-text relative font-display text-[22px] leading-none font-extrabold tracking-wide uppercase">
         Unreel
       </h1>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="relative ml-auto flex items-center gap-1.5">
         <Overall />
         {empty ? null : (
           <>
-            <span aria-hidden className="mx-1.5 h-5 w-px bg-border" />
             <IconButton keys={`${MOD}O`} label="Add videos" onClick={pickFiles}>
               <FilePlus />
             </IconButton>

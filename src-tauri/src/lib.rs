@@ -59,7 +59,11 @@ pub fn run() {
             let cache = app.path().app_cache_dir()?.join("preview");
             let folder = std::env::current_dir().unwrap_or_default();
             let opened = paths_in(std::env::args(), &folder);
-            app.manage(AppState::new(bundled_tools(app.handle())?, cache, opened));
+            app.manage(AppState::new(bundled_tools(app.handle())?, cache.clone(), opened));
+            // The page may play files from this one folder. It has to exist first, so that its
+            // real path is allowed too if the user's app data has been moved somewhere else.
+            std::fs::create_dir_all(&cache)?;
+            app.asset_protocol_scope().allow_directory(&cache, false)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

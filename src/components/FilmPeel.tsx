@@ -17,7 +17,7 @@ const RADIUS = 9;
 /** Room around the strip for the roll, its shadow and the lift. */
 const MARGIN = 40;
 const TILT = 0.05;
-const BACK: [number, number, number] = [0.83, 0.53, 0.2];
+const BACK: [number, number, number] = [0.74, 0.77, 0.8];
 
 type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> };
 type Target = { texture: WebGLTexture; buffer: WebGLFramebuffer };
@@ -325,7 +325,8 @@ function createRenderer(canvas: HTMLCanvasElement, image: HTMLImageElement): Ren
     gl.uniform2f(u.uMesh, width, height);
     gl.uniform2f(u.uCenter, viewW / 2, viewH / 2 - lift * 14);
     gl.uniform2f(u.uDir, dx, dy);
-    gl.uniform1f(u.uFold, -reach + roll * reach * 2);
+    // Stops just short, so the finished roll rests on the end of the strip.
+    gl.uniform1f(u.uFold, -reach + roll * (reach * 2 - RADIUS));
     gl.uniform1f(u.uRadius, RADIUS);
     gl.uniform1f(u.uAngle, 0);
     gl.uniform1f(u.uScale, 1 + lift * 0.08);

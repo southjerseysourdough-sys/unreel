@@ -35,6 +35,8 @@ function token(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+const TIMELINE = 18;
+
 const smallTime = (seconds: number) => formatTime(seconds, 0);
 
 function TimeField({
@@ -123,7 +125,8 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
     () => [
       regions,
       Timeline.create({
-        height: 18,
+        height: TIMELINE,
+        secondaryLabelOpacity: 0.6,
         insertPosition: "beforebegin",
         formatTimeCallback: smallTime,
         style: { fontFamily: "JetBrains Mono Variable", fontSize: "10px", color: token("--muted-foreground") },
@@ -145,7 +148,7 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
     url: backend.audioUrl(preview.audio),
     peaks,
     duration,
-    height: "auto",
+    height: 100,
     normalize: true,
     waveColor: token("--wave"),
     progressColor: token("--primary"),
@@ -157,6 +160,19 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
     dragToSeek: false,
     plugins,
   });
+
+  // The waveform fills what the timeline and any scrollbar leave free.
+  useEffect(() => {
+    const box = container.current;
+    if (!box || !wavesurfer) return;
+    const fill = () => {
+      const scrollbar = zoom > 0 ? 12 : 0;
+      wavesurfer.setOptions({ height: Math.max(24, box.clientHeight - TIMELINE - scrollbar) });
+    };
+    const observer = new ResizeObserver(fill);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [wavesurfer, zoom]);
 
   const start = live?.start ?? item.trim?.start ?? 0;
   const end = live?.end ?? item.trim?.end ?? duration;
@@ -231,7 +247,7 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
 
   return (
     <>
-      <div className="flex h-12 shrink-0 items-center gap-4 px-4">
+      <div className="gunmetal flex h-12 shrink-0 items-center gap-4 border-b px-4">
         <IconButton
           disabled={!isReady}
           keys="Space"
@@ -290,7 +306,9 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
           />
         </div>
       </div>
-      <div className="wave min-h-0 flex-1 px-4 pb-4" ref={container} />
+      <div className="min-h-0 flex-1 px-4 pt-1.5 pb-3">
+        <div className="wave h-full overflow-hidden" ref={container} />
+      </div>
     </>
   );
 }

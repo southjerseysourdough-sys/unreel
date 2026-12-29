@@ -1,4 +1,4 @@
-// Original film strip art, drawn as SVG. Each strip shows the sun crossing a hill,
+// Original black and white film strip art, drawn as SVG. Each strip shows the sun crossing a hill,
 // one step per frame, so it reads as a few seconds of film.
 
 const FRAME = 38;
@@ -35,15 +35,15 @@ export function filmStrip(width: number, height: number, seed: number): string {
     frames.push(
       `<svg x="${x.toFixed(1)}" y="${top}" width="${FRAME}" height="${tall}" viewBox="0 0 ${FRAME} ${tall}">` +
         `<rect width="${FRAME}" height="${tall}" rx="1.5" fill="url(#sky)"/>` +
-        `<circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="4" fill="#f6c177"/>` +
-        `<path d="M0 ${b} Q${FRAME * 0.3} ${a} ${FRAME * 0.6} ${b} T${FRAME} ${a} V${tall} H0Z" fill="#2a1b10"/>` +
-        `<path d="M0 ${a + 4} Q${FRAME * 0.5} ${b + 5} ${FRAME} ${b + 1} V${tall} H0Z" fill="#1b110a"/></svg>`,
+        `<circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="4" fill="#f4f6f8"/>` +
+        `<path d="M0 ${b} Q${FRAME * 0.3} ${a} ${FRAME * 0.6} ${b} T${FRAME} ${a} V${tall} H0Z" fill="#1b1e21"/>` +
+        `<path d="M0 ${a + 4} Q${FRAME * 0.5} ${b + 5} ${FRAME} ${b + 1} V${tall} H0Z" fill="#0c0d0f"/></svg>`,
     );
   }
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6e4320"/><stop offset="1" stop-color="#c47a2c"/></linearGradient>` +
+    `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4046"/><stop offset="1" stop-color="#a3abb3"/></linearGradient>` +
     `<mask id="cut"><rect width="${width}" height="${height}" rx="3" fill="#fff"/><g fill="#000">${holes.join("")}</g></mask></defs>` +
-    `<g mask="url(#cut)"><rect width="${width}" height="${height}" fill="#3a2a1c"/>${frames.join("")}</g></svg>`;
+    `<g mask="url(#cut)"><rect width="${width}" height="${height}" fill="#2a2e32"/>${frames.join("")}</g></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

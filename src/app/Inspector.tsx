@@ -21,15 +21,14 @@ import {
   trackDetails,
   trackLabel,
 } from "@/lib/display";
-import { chosenTracks, extractReady, isBusy, type Item, setTrack, useQueue } from "@/lib/queue";
+import { canExtract, chosenTracks, extractItems, extractReady, isBusy, type Item, setTrack, useQueue } from "@/lib/queue";
 import { type FormatKind, MAX_JOBS, useSettings } from "@/lib/settings";
 import type { WavDepth } from "@/lib/backend";
-import { Keys } from "./IconButton";
 import { MOD, pickDestination } from "./picking";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-b px-5 py-4 last:border-b-0">
+    <section className="flex flex-col gap-2.5 border-b px-5 py-3.5 last:border-b-0">
       <h2 className="font-display text-base leading-none font-bold tracking-wide">{title}</h2>
       {children}
     </section>
@@ -109,21 +108,22 @@ function FileSection({ item }: { item: Item }) {
   if (!info) return null;
   const tracks = chosenTracks(item);
   const only = tracks.length === 1 ? tracks[0] : undefined;
-  const facts: [string, string][] = [
-    ["Length", formatTime(info.duration, 0)],
-    ["Size", formatSize(info.sizeBytes)],
-    ...(only ? ([["Audio", trackDetails(only).join("  ")]] as [string, string][]) : []),
+  const facts: [string, string[]][] = [
+    ["Length", [formatTime(info.duration, 0)]],
+    ["Size", [formatSize(info.sizeBytes)]],
+    ...(only ? ([["Audio", trackDetails(only)]] as [string, string[]][]) : []),
   ];
   return (
     <Section title="This video">
-      <p className="truncate" data-selectable title={item.path}>
-        {item.name}
-      </p>
       <dl className="grid grid-cols-[84px_1fr] gap-x-2 gap-y-1">
         {facts.map(([name, value]) => (
           <div className="contents" key={name}>
             <dt className="text-muted-foreground">{name}</dt>
-            <dd className="font-mono text-xs leading-5 tabular-nums">{value}</dd>
+            <dd className="flex flex-wrap gap-x-3 font-mono text-xs leading-5 tabular-nums">
+              {value.map((part) => (
+                <span key={part}>{part}</span>
+              ))}
+            </dd>
           </div>
         ))}
       </dl>
@@ -269,18 +269,21 @@ export function Inspector() {
         <PlaceSection />
       </ScrollArea>
       <div className="border-t p-4">
-        <Button
-          className="h-10 w-full text-sm font-semibold"
-          disabled={ready === 0}
-          onClick={extractReady}
-        >
-          {ready > 0
-            ? `${busy ? "Add" : "Extract"} ${plural(ready, "video")}${busy ? " to the run" : ""}`
-            : busy
-              ? "Extracting"
-              : "Nothing left to extract"}
-          {ready > 0 ? <Keys>{MOD}Enter</Keys> : null}
-        </Button>
+        {ready > 0 ? (
+          <Button className="h-10 w-full text-sm font-semibold" onClick={extractReady}>
+            {busy ? `Add ${plural(ready, "video")} to the run` : `Extract ${plural(ready, "video")}`}
+            <kbd className="font-mono text-[10px] font-medium opacity-65">{MOD}Enter</kbd>
+          </Button>
+        ) : (
+          <Button
+            className="h-10 w-full text-sm font-semibold"
+            disabled={!selected || !canExtract(selected)}
+            onClick={() => selected && extractItems([selected.id])}
+            variant="outline"
+          >
+            {selected && isBusy(selected) ? "Extracting" : "Extract this video again"}
+          </Button>
+        )}
       </div>
     </aside>
   );

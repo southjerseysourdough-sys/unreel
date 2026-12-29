@@ -19,16 +19,16 @@ import { cn } from "@/lib/utils"
 
 const BORDER_TRAIL_LOOP_MS = 5250
 
-const amber = (percent: number) =>
+const steel = (percent: number) =>
   `color-mix(in oklch, var(--primary) ${percent}%, transparent)`
 
-const TRAIL_AMBIENT = `linear-gradient(90deg, transparent 6%, ${amber(40)} 50%, transparent 94%)`
-const TRAIL_CORE = `linear-gradient(90deg, transparent, ${amber(90)} 50%, transparent)`
+const TRAIL_AMBIENT = `linear-gradient(90deg, transparent 6%, ${steel(40)} 50%, transparent 94%)`
+const TRAIL_CORE = `linear-gradient(90deg, transparent, ${steel(90)} 50%, transparent)`
 
 const RIM = {
-  primaryBg: `linear-gradient(90deg, transparent, ${amber(80)}, ${amber(40)}, transparent)`,
-  secondaryBg: `linear-gradient(90deg, transparent, ${amber(55)}, transparent)`,
-  tertiaryBg: `linear-gradient(90deg, transparent, ${amber(45)}, transparent)`,
+  primaryBg: `linear-gradient(90deg, transparent, ${steel(80)}, ${steel(40)}, transparent)`,
+  secondaryBg: `linear-gradient(90deg, transparent, ${steel(55)}, transparent)`,
+  tertiaryBg: `linear-gradient(90deg, transparent, ${steel(45)}, transparent)`,
   primaryLeft: ["-5%", "75%", "-5%"],
   secondaryLeft: ["65%", "10%", "65%"],
   tertiaryLeft: ["25%", "55%", "25%"],
@@ -65,7 +65,7 @@ function DropzoneCardBorderTrail({
     return () => cancelAnimationFrame(rafId)
   }, [active, progress])
 
-  const pathCornerRadiusPx = 8
+  const pathCornerRadiusPx = 4
   const trailLengthPx = 184
   const trailThicknessPx = 32
 
@@ -239,7 +239,7 @@ export function HaloDropzone({
       <DropzoneCardRimBlobs emphasis={emphasis} reduceMotion={reduceMotion} />
       <div
         className={cn(
-          "relative z-0 flex flex-1 flex-col items-center justify-center rounded-[7px] border border-dashed bg-card px-6 py-8 transition-colors",
+          "relative z-0 flex flex-1 flex-col items-center justify-center rounded-[3px] border border-dashed bg-card px-6 py-8 transition-colors",
           isDragging ? "border-primary bg-popover" : "border-input/70"
         )}
       >
@@ -284,10 +284,10 @@ export function HaloDropzone({
               >
                 {icon ?? <Film className="size-8 text-muted-foreground" strokeWidth={1.5} />}
               </motion.span>
-              <span className="font-display text-[44px] leading-none font-extrabold tracking-tight text-balance">
+              <span className="font-display metal-text pb-1 text-[clamp(44px,3.4vw,68px)] leading-none font-extrabold tracking-tight text-balance">
                 {title}
               </span>
-              {hint ? <span className="max-w-md text-muted-foreground">{hint}</span> : null}
+              {hint ? <span className="max-w-xl text-sm text-balance text-muted-foreground">{hint}</span> : null}
               {children ? <div className="pointer-events-auto mt-2">{children}</div> : null}
             </motion.div>
           )}

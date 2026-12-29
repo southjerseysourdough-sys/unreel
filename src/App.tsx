@@ -83,9 +83,9 @@ function useShortcuts() {
 function Workspace({ dragging }: { dragging: boolean }) {
   return (
     <ResizablePanelGroup orientation="vertical">
-      <ResizablePanel minSize={220}>
+      <ResizablePanel minSize={220} style={{ overflow: "hidden" }}>
         <ResizablePanelGroup orientation="horizontal">
-          <ResizablePanel minSize={520}>
+          <ResizablePanel minSize={520} style={{ overflow: "hidden" }}>
             <div className="relative h-full">
               {/* The drop area shrinks into this. */}
               <motion.div
@@ -110,6 +110,7 @@ function Workspace({ dragging }: { dragging: boolean }) {
             groupResizeBehavior="preserve-pixel-size"
             maxSize={440}
             minSize={290}
+            style={{ overflow: "hidden" }}
           >
             <motion.div
               animate={{ opacity: 1, x: 0 }}
@@ -124,10 +125,11 @@ function Workspace({ dragging }: { dragging: boolean }) {
       </ResizablePanel>
       <ResizableHandle aria-label="Resize the waveform" />
       <ResizablePanel
-        defaultSize={216}
+        defaultSize={210}
         groupResizeBehavior="preserve-pixel-size"
         maxSize={420}
         minSize={150}
+        style={{ overflow: "hidden" }}
       >
         <motion.div
           animate={{ opacity: 1, y: 0 }}
@@ -166,7 +168,7 @@ export default function App() {
                   <motion.div
                     className="absolute inset-5 bg-card"
                     layoutId="stage"
-                    style={{ borderRadius: 8 }}
+                    style={{ borderRadius: 4 }}
                     transition={panel}
                   />
                   <Empty dragging={dragging} />

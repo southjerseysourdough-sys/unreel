@@ -20,7 +20,7 @@
         "minHeight": 640,
         "center": true,
         "theme": "Dark",
-        "backgroundColor": "#14100c"
+        "backgroundColor": "#08090a"
       }
     ],
     "security": {
@@ -37,7 +37,7 @@
       },
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPCACHE/preview/*"]
+        "scope": []
       }
     }
   },

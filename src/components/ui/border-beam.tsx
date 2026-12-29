@@ -54,8 +54,8 @@ export const BorderBeam = ({
   size = 50,
   delay = 0,
   duration = 6,
-  colorFrom = "#ffaa40",
-  colorTo = "#9c40ff",
+  colorFrom = "var(--primary)",
+  colorTo = "color-mix(in oklch, var(--primary) 35%, transparent)",
   transition,
   style,
   reverse = false,
@@ -80,7 +80,7 @@ export const BorderBeam = ({
         style={
           {
             width: size,
-            offsetPath: `rect(0 auto auto 0 round ${size}px)`,
+            offsetPath: `rect(0 auto auto 0 round 6px)`,
             "--color-from": colorFrom,
             "--color-to": colorTo,
             ...style,

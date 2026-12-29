@@ -1,6 +1,4 @@
-'use client';
-
-import React, { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { animate, useMotionValue, useReducedMotion } from 'motion/react';
 
 export type StatusMarkStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -31,9 +29,9 @@ const MORPH = { duration: 0.3, ease: [0.77, 0, 0.175, 1] as [number, number, num
 const CHECK = 'M7.5 12.25 10.5 15.25 16.75 8.75';
 const CROSS = 'M8.5 8.5 15.5 15.5M15.5 8.5 8.5 15.5';
 const TEXT: Record<StatusMarkStatus, string> = {
-  pending: 'Pending',
-  running: 'In progress',
-  done: 'Completed',
+  pending: 'Waiting',
+  running: 'Working',
+  done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled'
 };
@@ -43,13 +41,13 @@ const STYLE =
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-const StatusMark: React.FC<StatusMarkProps> = ({
+const StatusMark = ({
   status = 'pending',
   progress,
   label,
   color = 'currentColor',
-  doneColor = '#22c55e',
-  errorColor = '#ef4444',
+  doneColor = 'var(--foreground)',
+  errorColor = 'var(--destructive)',
   size = 20,
   strokeWidth = 2,
   dashes = 8,
@@ -62,7 +60,7 @@ const StatusMark: React.FC<StatusMarkProps> = ({
   strikeDelay = 60,
   className = '',
   style
-}) => {
+}: StatusMarkProps) => {
   const reduce = useReducedMotion();
   const r = 10 - strokeWidth / 2;
   const C = 2 * Math.PI * r;

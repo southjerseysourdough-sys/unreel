@@ -22,7 +22,7 @@ There is no macOS version yet.
 - Trims on the waveform or by typing times.
 - Loops the part you trimmed, and can soften the cut edges with a 10 ms fade.
 - Evens out loudness in two passes, to −16 LUFS.
-- Plays the finished file next to the original, so you can hear the result.
+- Switches between the video and the finished file at the same moment, so you can hear the difference.
 - Works through a list with several files at once, and lets you cancel or retry any of them.
 - Extracts a finished list again with new settings, in one click.
 - Never changes your videos, and never overwrites a file. It adds a number to the name instead.
@@ -65,7 +65,7 @@ The code is written to run on macOS too. These steps remain, and need a Mac:
 - A trim in Original lands on the nearest audio packet, usually within 0.03 seconds.
 - Original is an exact copy, so it can't have its loudness evened out or its edges softened.
 - You hear a video through a 256 kbps copy. A finished file plays as it is, unless it's over 500 MB or in a format the app can't play. Then you hear a 256 kbps copy of that too. The saved file is never changed.
-- Those copies take about 115 MB for each hour of sound. They are deleted when you close Unreel.
+- Those copies take about 115 MB for each hour of sound. They are deleted when you close Unreel, and the oldest go first if they pass 2 GB.
 - If the computer loses power or Unreel is ended by force, a hidden `.unreel-…` file can stay in the output folder. It is safe to delete.
 - The waveform of a very long video takes a while to draw. You can extract without waiting for it.
 

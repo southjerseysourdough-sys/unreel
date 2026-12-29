@@ -16,9 +16,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { backend, type Extracted, type Preview, toFailure, type Trim } from "@/lib/backend";
+import { backend, type Preview, toFailure, type Trim } from "@/lib/backend";
 import { folderName, formatTime, parseTime } from "@/lib/display";
-import { chosenTracks, isBusy, type Item, setTrim, useQueue } from "@/lib/queue";
+import { chosenTracks, isBusy, type Item, type Output, setTrim, useQueue } from "@/lib/queue";
 import { toggleMute, useSettings } from "@/lib/settings";
 import { IconButton } from "./IconButton";
 
@@ -36,17 +36,27 @@ export const player: {
     markEnd: () => void;
     toggleLoop: () => void;
     toggleMute: () => void;
+    place: () => Place;
   } | null;
 } = { current: null };
 
 type Hearing = "source" | "result";
+/** A moment in a video, on the video's own clock. */
+type Place = { id: string; seconds: number; playing: boolean };
 
 /** Kept while moving through the list, and forgotten when the app closes. */
-const usePlayback = create<{ loop: boolean; hearing: Hearing }>()(() => ({
+const usePlayback = create<{ loop: boolean; hearing: Hearing; resume: Place | null }>()(() => ({
   loop: false,
   hearing: "source",
+  resume: null,
 }));
 const toggleLoop = () => usePlayback.setState((s) => ({ loop: !s.loop }));
+
+/** Changes sides at the same moment, so the two can be compared. */
+function hear(hearing: Hearing) {
+  if (hearing === usePlayback.getState().hearing) return;
+  usePlayback.setState((s) => ({ hearing, resume: player.current?.place() ?? s.resume }));
+}
 
 function trimOf(start: number, end: number, duration: number): Trim | null {
   const from = start <= SNAP ? 0 : start;
@@ -151,7 +161,14 @@ function TimeField({
 
 function Bar({ children }: { children: ReactNode }) {
   return (
-    <div className="gunmetal @container h-12 shrink-0 border-b px-4">
+    <div
+      className="gunmetal @container h-12 shrink-0 border-b px-4"
+      onClick={(event) => {
+        // After a click with the mouse, Space should play, not press the same button again.
+        const button = (event.target as HTMLElement).closest<HTMLElement>("button:not([role])");
+        if (event.detail > 0) button?.blur();
+      }}
+    >
       <div className="flex h-full items-center gap-3 @min-[1180px]:gap-4">{children}</div>
     </div>
   );
@@ -195,7 +212,7 @@ function HearingSwitch() {
           aria-pressed={hearing === value}
           className={hearing === value ? undefined : "text-muted-foreground"}
           key={value}
-          onClick={() => usePlayback.setState({ hearing: value })}
+          onClick={() => hear(value)}
           size="xs"
           variant={hearing === value ? "secondary" : "ghost"}
         >
@@ -212,8 +229,8 @@ function ResultPicker({
   output,
   onPick,
 }: {
-  outputs: Extracted[];
-  output: Extracted;
+  outputs: Output[];
+  output: Output;
   onPick: (path: string) => void;
 }) {
   if (outputs.length === 1) {
@@ -245,6 +262,8 @@ function ResultPicker({
 }
 
 type Sides = {
+  /** Where in the video this sound begins. */
+  offset: number;
   /** Set while a finished file is playing instead of the video. */
   picker: ReactNode;
   /** Set once there is a finished file to compare with. */
@@ -254,6 +273,7 @@ type Sides = {
 function Waveform({
   item,
   preview,
+  offset,
   picker,
   hearing,
   onUnplayable,
@@ -437,13 +457,29 @@ function Waveform({
       },
       toggleLoop,
       toggleMute,
+      place: () => ({
+        id,
+        seconds: wavesurfer.getCurrentTime() + offset,
+        playing: wavesurfer.isPlaying(),
+      }),
       markStart: () => mark(wavesurfer.getCurrentTime(), end),
       markEnd: () => mark(start, wavesurfer.getCurrentTime()),
     };
     return () => {
       player.current = null;
     };
-  }, [wavesurfer, isReady, isSource, toggle, locked, id, duration, start, end]);
+  }, [wavesurfer, isReady, isSource, toggle, locked, id, duration, start, end, offset]);
+
+  // Picks up where the other side left off.
+  useEffect(() => {
+    if (!wavesurfer || !isReady) return;
+    const { resume } = usePlayback.getState();
+    usePlayback.setState({ resume: null });
+    if (resume?.id !== id) return;
+    const at = resume.seconds - offset;
+    wavesurfer.setTime(at >= 0 && at < duration - SHORTEST ? at : 0);
+    if (resume.playing) wavesurfer.play().catch((err) => console.error("playback", err));
+  }, [wavesurfer, isReady, id, offset, duration]);
 
   const hint = !trim
     ? undefined
@@ -551,8 +587,9 @@ type Loaded =
 /** What to play: one track of the video, or one finished file. */
 type Sound = { path: string; stream: number | null; duration: number };
 
-function Loader({ item, sound, picker, hearing }: Sides & { item: Item; sound: Sound }) {
+function Loader({ item, sound, offset, picker, hearing }: Sides & { item: Item; sound: Sound }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading", seconds: 0 });
+  const { id } = item;
   const { path, stream, duration } = sound;
   const [convert, setConvert] = useState(() => stream === null && !canPlay(path));
   const onUnplayable = useCallback(() => {
@@ -565,6 +602,7 @@ function Loader({ item, sound, picker, hearing }: Sides & { item: Item; sound: S
       if (current) setLoaded((l) => (l.state === "loading" ? { state: "loading", seconds } : l));
     };
     // Moving quickly down the list shouldn't start work for every row passed.
+    const delay = usePlayback.getState().resume?.id === id ? 0 : 150;
     const wait = setTimeout(() => {
       const making =
         stream === null
@@ -577,18 +615,19 @@ function Loader({ item, sound, picker, hearing }: Sides & { item: Item; sound: S
         .catch((err) => {
           if (current) setLoaded({ state: "failed", message: toFailure(err).message });
         });
-    }, 150);
+    }, delay);
     return () => {
       current = false;
       clearTimeout(wait);
     };
-  }, [path, stream, convert]);
+  }, [id, path, stream, convert]);
 
   if (loaded.state === "ready") {
     return (
       <Waveform
         hearing={hearing}
         item={item}
+        offset={offset}
         onUnplayable={onUnplayable}
         picker={picker}
         preview={loaded.preview}
@@ -610,7 +649,8 @@ function Loader({ item, sound, picker, hearing }: Sides & { item: Item; sound: S
         {loaded.state === "failed" ? (
           <>The preview couldn't be made. {loaded.message}</>
         ) : (
-          <div className="flex w-64 flex-col gap-3">
+          // One that was made earlier opens at once, and shouldn't flash this first.
+          <div className="flex w-64 animate-in flex-col gap-3 fade-in-0 delay-300 fill-mode-backwards">
             <span>Drawing the waveform</span>
             <HaloProgress aria-label="Drawing the waveform" value={percent} />
           </div>
@@ -642,6 +682,7 @@ export function Dock() {
           hearing={switcher}
           item={item}
           key={`result:${output.path}`}
+          offset={output.start}
           picker={<ResultPicker onPick={setPicked} output={output} outputs={outputs} />}
           sound={{ path: output.path, stream: null, duration: output.duration }}
         />
@@ -652,6 +693,7 @@ export function Dock() {
           hearing={switcher}
           item={item}
           key={`${item.id}:${track.streamIndex}`}
+          offset={0}
           picker={null}
           sound={{
             path: item.path,

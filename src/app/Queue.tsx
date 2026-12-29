@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { HaloDropzone } from "@/components/ui/halo-dropzone";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { plural } from "@/lib/display";
-import { clearFinished, removeItems, retryFailed, useQueue } from "@/lib/queue";
+import { clearFinished, removeItems, retryCancelled, retryFailed, useQueue } from "@/lib/queue";
 import { quick } from "./motion";
 import { Row } from "./Row";
 
@@ -46,6 +46,7 @@ export function Queue({ dragging }: { dragging: boolean }) {
   const selectedId = useQueue((s) => s.selectedId);
   const wide = useWide();
   const failed = items.filter((item) => item.phase === "failed").length;
+  const cancelled = items.filter((item) => item.phase === "cancelled").length;
   const done = items.filter((item) => item.phase === "done").length;
   return (
     <section aria-label="Videos" className="relative flex h-full flex-col">
@@ -55,6 +56,11 @@ export function Queue({ dragging }: { dragging: boolean }) {
           {failed > 0 ? (
             <Button onClick={retryFailed} size="sm" variant="ghost">
               Retry {failed} failed
+            </Button>
+          ) : null}
+          {cancelled > 0 ? (
+            <Button onClick={retryCancelled} size="sm" variant="ghost">
+              Retry {cancelled} cancelled
             </Button>
           ) : null}
           {done > 0 ? (

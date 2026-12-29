@@ -14,6 +14,14 @@ const PREVIEW_JOB: &str = "preview";
 /// Finished files up to this size are copied to play them. Bigger ones, such as
 /// hours of WAV, get a preview instead, so the cache can't fill the drive.
 const MAX_COPY: u64 = 500_000_000;
+/// The most the cache may hold, about 17 hours of previews.
+const MAX_CACHE: u64 = 2_000_000_000;
+
+struct Cached {
+    key: u64,
+    preview: Preview,
+    bytes: u64,
+}
 
 pub struct AppState {
     pub tools: Tools,
@@ -21,7 +29,8 @@ pub struct AppState {
     /// Job names can repeat when one is replaced, so each also has a number.
     jobs: Mutex<HashMap<u64, (String, CancelToken)>>,
     next_job: Mutex<u64>,
-    previews: Mutex<HashMap<u64, Preview>>,
+    /// In the order they were last used, so the first is the one to give up.
+    previews: Mutex<Vec<Cached>>,
     opened: Mutex<Vec<PathBuf>>,
 }
 
@@ -155,8 +164,8 @@ impl AppState {
             (meta.len(), meta.modified().ok()).hash(&mut hasher);
         }
         let key = hasher.finish();
-        if let Some(ready) = lock(&self.previews).get(&key).filter(|p| p.audio.exists()) {
-            return Ok(ready.clone());
+        if let Some(ready) = self.reuse(key) {
+            return Ok(ready);
         }
         let job = self.begin(PREVIEW_JOB);
         if let Err(err) = fs::create_dir_all(&self.cache) {
@@ -165,8 +174,35 @@ impl AppState {
         // The job number keeps a replaced preview from sharing a file with its successor.
         let audio = self.cache.join(format!("{key:016x}-{}.{extension}", job.number));
         let preview = make(&audio, job.token())?;
-        lock(&self.previews).insert(key, preview.clone());
+        let bytes = fs::metadata(&preview.audio).map_or(0, |meta| meta.len());
+        lock(&self.previews).push(Cached { key, preview: preview.clone(), bytes });
+        self.make_room(MAX_CACHE);
         Ok(preview)
+    }
+
+    /// Finds an earlier preview, and marks it as the last one used.
+    fn reuse(&self, key: u64) -> Option<Preview> {
+        let mut previews = lock(&self.previews);
+        let at = previews.iter().position(|cached| cached.key == key)?;
+        let cached = previews.remove(at);
+        if !cached.preview.audio.exists() {
+            return None;
+        }
+        let preview = cached.preview.clone();
+        previews.push(cached);
+        Some(preview)
+    }
+
+    /// Deletes the previews unused for longest. The last one is being played, so it stays.
+    fn make_room(&self, limit: u64) {
+        let mut previews = lock(&self.previews);
+        while previews.len() > 1 && previews.iter().map(|cached| cached.bytes).sum::<u64>() > limit
+        {
+            let oldest = previews.remove(0);
+            if let Err(err) = fs::remove_file(&oldest.preview.audio) {
+                log::warn!("could not delete an old preview: {err}");
+            }
+        }
     }
 }
 
@@ -195,6 +231,29 @@ mod tests {
         drop(old);
         state.cancel("same");
         assert!(new.token().is_cancelled());
+    }
+
+    #[test]
+    fn a_full_cache_gives_up_what_was_used_longest_ago() {
+        let cache = std::env::temp_dir().join(format!("unreel-test-cache-{}", std::process::id()));
+        let tools = Tools { ffmpeg: "ffmpeg".into(), ffprobe: "ffprobe".into() };
+        let state = AppState::new(tools, cache.clone(), Vec::new());
+        let open = |name: &str| {
+            let made = state.cached(Path::new(name), "test", "mp3", |audio, _| {
+                fs::write(audio, [0; 10]).map_err(|e| unreel_core::Error::Ffmpeg(e.to_string()))?;
+                Ok(Preview { audio: audio.to_path_buf(), peaks: vec![1.0], duration: 1.0 })
+            });
+            made.map(|preview| preview.audio).unwrap_or_default()
+        };
+        let (a, b, c) = (open("a"), open("b"), open("c"));
+        assert_eq!(open("a"), a, "made once");
+        state.make_room(20);
+        assert!(a.exists() && !b.exists() && c.exists());
+        state.make_room(0);
+        assert!(a.exists() && !c.exists(), "the one in use is never deleted");
+        assert_ne!(open("b"), b, "made again");
+        state.clear_cache();
+        assert!(!cache.exists());
     }
 
     #[test]

@@ -18,3 +18,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Reading waveforms is a tight loop, and too slow to use without this.
+[profile.dev.package.unreel-core]
+opt-level = 2

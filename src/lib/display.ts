@@ -1,5 +1,8 @@
 import type { AudioTrack, OutputFormat } from "./backend";
 
+/** Where deleted videos go, by the name this system gives it. */
+export const BIN = navigator.userAgent.includes("Mac") ? "Trash" : "Recycle Bin";
+
 /** 83.4 becomes 1:23.400, and an hour or more becomes 1:01:23.400. */
 export function formatTime(seconds: number, decimals = 3): string {
   const unit = 10 ** decimals;

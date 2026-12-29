@@ -10,7 +10,13 @@ use std::time::{Duration, Instant};
 
 use unreel_core::{CancelToken, Preview, Result, Tools, build_preview, copy_for_playback};
 
-const PREVIEW_JOB: &str = "preview";
+/// The start of a preview job's name. The rest is the file it reads.
+const PREVIEW_JOB: &str = "preview:";
+
+fn preview_job(path: &Path) -> String {
+    format!("{PREVIEW_JOB}{}", path.display())
+}
+
 /// Finished files up to this size are copied to play them. Bigger ones, such as
 /// hours of WAV, get a preview instead, so the cache can't fill the drive.
 const MAX_COPY: u64 = 500_000_000;
@@ -89,10 +95,27 @@ impl AppState {
     }
 
     pub fn cancel(&self, id: &str) {
+        self.cancel_where(|name| name == id);
+    }
+
+    fn cancel_where(&self, matches: impl Fn(&str) -> bool) {
         for (name, token) in lock(&self.jobs).values() {
-            if name == id {
+            if matches(name) {
                 token.cancel();
             }
+        }
+    }
+
+    /// Stops making a preview of a file and waits for it to be closed. Windows can't
+    /// move a file that FFmpeg has open.
+    pub fn let_go(&self, path: &Path) {
+        let job = preview_job(path);
+        self.cancel(&job);
+        let started = Instant::now();
+        while lock(&self.jobs).values().any(|(name, _)| *name == job)
+            && started.elapsed() < Duration::from_secs(4)
+        {
+            thread::sleep(Duration::from_millis(20));
         }
     }
 
@@ -157,7 +180,7 @@ impl AppState {
         make: impl FnOnce(&Path, &CancelToken) -> Result<Preview>,
     ) -> Result<Preview> {
         // Only one sound is open at a time, so a new one replaces the last.
-        self.cancel(PREVIEW_JOB);
+        self.cancel_where(|name| name.starts_with(PREVIEW_JOB));
         let mut hasher = DefaultHasher::new();
         (path, kind).hash(&mut hasher);
         if let Ok(meta) = fs::metadata(path) {
@@ -167,7 +190,7 @@ impl AppState {
         if let Some(ready) = self.reuse(key) {
             return Ok(ready);
         }
-        let job = self.begin(PREVIEW_JOB);
+        let job = self.begin(&preview_job(path));
         if let Err(err) = fs::create_dir_all(&self.cache) {
             log::warn!("could not create the preview cache: {err}");
         }
@@ -254,6 +277,24 @@ mod tests {
         assert_ne!(open("b"), b, "made again");
         state.clear_cache();
         assert!(!cache.exists());
+    }
+
+    #[test]
+    fn letting_go_of_a_file_waits_for_its_preview_and_no_other() {
+        let state = state();
+        let other = state.begin(&preview_job(Path::new("b.mp4")));
+        thread::scope(|scope| {
+            let job = state.begin(&preview_job(Path::new("a.mp4")));
+            scope.spawn(move || {
+                while !job.token().is_cancelled() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                thread::sleep(Duration::from_millis(100));
+            });
+            state.let_go(Path::new("a.mp4"));
+            assert_eq!(lock(&state.jobs).len(), 1);
+            assert!(!other.token().is_cancelled());
+        });
     }
 
     #[test]

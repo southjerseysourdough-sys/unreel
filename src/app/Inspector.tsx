@@ -27,6 +27,7 @@ import {
   extractFinished,
   extractItems,
   extractReady,
+  hasVideo,
   isBusy,
   type Item,
   setTrack,
@@ -180,7 +181,7 @@ function FileSection({ item }: { item: Item }) {
             })),
             { value: "all" as const, label: `All ${info.tracks.length} tracks`, note: "One file for each" },
           ]}
-          disabled={isBusy(item)}
+          disabled={!canExtract(item)}
           label="Track"
           onChange={(track) => setTrack(item.id, track)}
           value={item.track}
@@ -301,7 +302,7 @@ export function Inspector() {
   const items = useQueue((s) => s.items);
   const selected = useQueue((s) => s.items.find((item) => item.id === s.selectedId));
   const ready = items.filter((item) => item.phase === "ready").length;
-  const finished = items.filter((item) => item.phase === "done").length;
+  const finished = items.filter((item) => item.phase === "done" && hasVideo(item)).length;
   const busy = items.some(isBusy);
   // With one finished video, the button for the selected video already does this.
   const redoAll = ready === 0 && finished > 1 && !busy;
@@ -332,6 +333,8 @@ export function Inspector() {
           >
             {selected && isBusy(selected)
               ? "Extracting"
+              : selected && !hasVideo(selected)
+                ? "The original video is deleted"
               : redoAll
                 ? "Extract only this one again"
                 : "Extract this video again"}

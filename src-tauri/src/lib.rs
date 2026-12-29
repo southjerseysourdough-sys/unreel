@@ -1,4 +1,5 @@
 mod commands;
+mod recycle;
 mod state;
 
 use std::path::{Path, PathBuf};
@@ -76,6 +77,7 @@ pub fn run() {
             commands::preview,
             commands::result,
             commands::show_in_folder,
+            commands::discard_videos,
         ])
         .build(tauri::generate_context!());
 

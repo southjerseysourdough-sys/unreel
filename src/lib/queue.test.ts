@@ -5,12 +5,15 @@ import type { ExtractRequest } from "./backend.ts";
 import type { Item, Phase } from "./queue.ts";
 
 Object.assign(globalThis, { window: globalThis, matchMedia: () => ({ matches: true }) });
-const { cancelAll, extractFinished, extractItems, extractReady, retryCancelled, useQueue } = await import("./queue.ts");
+const { cancelAll, deleteVideos, extractFinished, extractItems, extractReady, retryCancelled, useQueue } = await import("./queue.ts");
 const { useSettings } = await import("./settings.ts");
 
 let requests: ExtractRequest[];
 /** Makes extractions wait until they are cancelled. */
 let stuck: Map<string, (failure: unknown) => void> | null;
+/** What the system says about each video it was asked to delete. */
+let outcomes: string[] | null;
+let discarded: unknown[];
 const track = { streamIndex: 1, number: 1, codec: "aac" };
 
 function item(id: string, phase: Phase, change: Partial<Item> = {}): Item {
@@ -29,6 +32,7 @@ function item(id: string, phase: Phase, change: Partial<Item> = {}): Item {
     outputs: [],
     peaks: null,
     reveal: "strip",
+    original: "kept",
     ...change,
   };
 }
@@ -44,10 +48,18 @@ async function finish() {
 beforeEach(() => {
   requests = [];
   stuck = null;
+  outcomes = null;
+  discarded = [];
   mockIPC((command, args) => {
     if (command === "cancel") {
       stuck?.get((args as { id: string }).id)?.({ code: "cancelled", message: "Cancelled." });
       return null;
+    }
+    if (command === "discard_videos") {
+      const { videos } = args as { videos: unknown[] };
+      discarded.push(...videos);
+      if (!outcomes) throw { code: "internal", message: "No." };
+      return outcomes;
     }
     if (command === "overview") return [0.5];
     if (command !== "extract") return null;
@@ -131,4 +143,40 @@ test("a finished file remembers where in the video it starts", async () => {
   extractReady();
   await finish();
   assert.deepEqual(useQueue.getState().items.map((i) => i.outputs[0]?.start), [3, 0]);
+});
+
+const originals = () => useQueue.getState().items.map((i) => i.original);
+const finished = (id: string, change: Partial<Item> = {}) => {
+  const output = { path: `C:\\${id}.m4a`, sizeBytes: 1, duration: 1, warning: null, start: 0 };
+  return item(id, "done", { outputs: [output], original: "asking", ...change });
+};
+
+test("finishing asks about the original, and nothing else does", async () => {
+  list(item("a", "ready"), item("b", "ready"), item("c", "failed"));
+  extractItems(["a"]);
+  await finish();
+  assert.deepEqual(originals(), ["asking", "kept", "kept"]);
+  assert.deepEqual(discarded, []);
+});
+
+test("only videos that really went are marked as deleted", async () => {
+  outcomes = ["deleted", "kept", "noBin"];
+  list(finished("a"), finished("b", { original: "kept" }), finished("c"), item("d", "ready"));
+  await deleteVideos(["a", "b", "c", "d"]);
+  assert.deepEqual(originals(), ["deleted", "kept", "asking", "kept"]);
+  assert.deepEqual(discarded[0], { video: "C:\\a.mp4", audio: ["C:\\a.m4a"] });
+  assert.equal(discarded.length, 3);
+});
+
+test("a delete that fails outright leaves everything as it was", async () => {
+  list(finished("a"), finished("b", { original: "kept" }));
+  await deleteVideos(["a", "b"]);
+  assert.deepEqual(originals(), ["asking", "kept"]);
+});
+
+test("a deleted video is left out when everything is done again", async () => {
+  list(finished("a", { original: "deleted" }), finished("b"), finished("c", { original: "deleting" }));
+  extractFinished();
+  await finish();
+  assert.deepEqual(sources(), ["C:\\b.mp4"]);
 });

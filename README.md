@@ -25,7 +25,9 @@ There is no macOS version yet.
 - Switches between the video and the finished file at the same moment, so you can hear the difference.
 - Works through a list with several files at once, and lets you cancel or retry any of them.
 - Extracts a finished list again with new settings, in one click.
-- Never changes your videos, and never overwrites a file. It adds a number to the name instead.
+- Plays the finished audio when you click it in the list.
+- Asks whether to keep each video or delete it once its audio is out. Deleted videos go to the Recycle Bin. One that it can't take is kept.
+- Never touches a video unless you choose to delete it, and never overwrites a file. It adds a number to the name instead.
 
 ### Keyboard
 
@@ -34,6 +36,7 @@ There is no macOS version yet.
 | Ctrl+O, Ctrl+Shift+O | Add videos, add a folder |
 | Ctrl+Enter | Extract everything that's ready |
 | Up, Down, Home, End | Move through the list |
+| Enter | Play or pause the finished audio |
 | Delete | Remove the video from the list |
 | Space | Play or pause |
 | Left, Right | Skip 5 seconds |

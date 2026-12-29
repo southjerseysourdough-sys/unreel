@@ -9,7 +9,7 @@ metal palette, 2px and 4px corners, 1px borders, and one motion speed (160 ms).
 
 | Piece | File | Source | License | What we changed |
 | --- | --- | --- | --- | --- |
-| Button, Select, Switch, Slider, Tooltip, Dialog, Scroll Area, Context Menu, Resizable, Skeleton, Sonner, Input | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com), Base UI version (`base-nova`) | MIT | Token colours, corners, borders and speed. The main button and slider thumb are brushed steel. No press shift and no backdrop blur. Sonner no longer needs `next-themes`. |
+| Button, Select, Switch, Slider, Tooltip, Dialog, Scroll Area, Context Menu, Resizable, Skeleton, Sonner, Input | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com), Base UI version (`base-nova`) | MIT | Token colours, corners, borders and speed. The main button and slider thumb are brushed steel. No press shift and no backdrop blur. A slider with one value has one thumb, and the thumb carries its name. Sonner no longer needs `next-themes`. |
 | HaloDropzone | `src/components/ui/halo-dropzone.tsx` | [Cult UI](https://www.cult-ui.com/r/halo-dropzone.json) | MIT | Kept the moving rim, border trail and crossfade. Removed its file input, drop handling, file type icons and progress. Props drive the idle, dragging and success states, because Tauri supplies the real file paths. Colours are steel. |
 | HaloProgress | `src/components/ui/halo-progress.tsx` | [Cult UI](https://www.cult-ui.com/r/halo-progress.json) | MIT | Removed the rainbow glow and frosted track. Uses our tokens. |
 | StatusMark | `src/components/StatusMark.tsx` | [React Bits](https://reactbits.dev/r/StatusMark-TS-TW.json) | MIT + Commons Clause | Token colours, and labels in our wording. |

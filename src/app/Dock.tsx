@@ -1,17 +1,25 @@
-import { Pause, Play, RotateCcw, ZoomIn } from "lucide-react";
+import { Pause, Play, Repeat, RotateCcw, Volume1, Volume2, VolumeX, ZoomIn } from "lucide-react";
 import { useWavesurfer } from "@wavesurfer/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
 import Regions, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import Timeline from "wavesurfer.js/dist/plugins/timeline.esm.js";
+import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { HaloProgress } from "@/components/ui/halo-progress";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { backend, type Preview, toFailure, type Trim } from "@/lib/backend";
-import { formatTime, parseTime } from "@/lib/display";
+import { backend, type Extracted, type Preview, toFailure, type Trim } from "@/lib/backend";
+import { folderName, formatTime, parseTime } from "@/lib/display";
 import { chosenTracks, isBusy, type Item, setTrim, useQueue } from "@/lib/queue";
-import { useSettings } from "@/lib/settings";
+import { toggleMute, useSettings } from "@/lib/settings";
 import { IconButton } from "./IconButton";
 
 /** The shortest piece that can be kept, in seconds. */
@@ -21,13 +29,44 @@ const SNAP = 0.01;
 
 /** Lets the app's keyboard shortcuts reach whichever waveform is open. */
 export const player: {
-  current: { toggle: () => void; markStart: () => void; markEnd: () => void } | null;
+  current: {
+    toggle: () => void;
+    skip: (seconds: number) => void;
+    markStart: () => void;
+    markEnd: () => void;
+    toggleLoop: () => void;
+    toggleMute: () => void;
+  } | null;
 } = { current: null };
+
+type Hearing = "source" | "result";
+
+/** Kept while moving through the list, and forgotten when the app closes. */
+const usePlayback = create<{ loop: boolean; hearing: Hearing }>()(() => ({
+  loop: false,
+  hearing: "source",
+}));
+const toggleLoop = () => usePlayback.setState((s) => ({ loop: !s.loop }));
 
 function trimOf(start: number, end: number, duration: number): Trim | null {
   const from = start <= SNAP ? 0 : start;
-  const to = end >= duration - SNAP ? duration : end;
-  return from === 0 && to === duration ? null : { start: from, end: to };
+  const toEnd = end >= duration - SNAP;
+  return from === 0 && toEnd ? null : { start: from, end: toEnd ? duration : end, toEnd };
+}
+
+const TYPES: Record<string, string> = {
+  wav: "audio/wav",
+  flac: "audio/flac",
+  mp3: "audio/mpeg",
+  m4a: 'audio/mp4; codecs="mp4a.40.2"',
+  opus: 'audio/ogg; codecs="opus"',
+  ogg: 'audio/ogg; codecs="vorbis"',
+};
+
+/** Whether this webview says it can play a file. It can still turn out to be wrong. */
+function canPlay(path: string) {
+  const type = TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
+  return type !== undefined && document.createElement("audio").canPlayType(type) !== "";
 }
 
 /** A canvas can't read CSS variables, so the theme's colours are looked up here. */
@@ -110,13 +149,125 @@ function TimeField({
   );
 }
 
-function Waveform({ item, preview }: { item: Item; preview: Preview }) {
+function Bar({ children }: { children: ReactNode }) {
+  return (
+    <div className="gunmetal @container h-12 shrink-0 border-b px-4">
+      <div className="flex h-full items-center gap-3 @min-[1180px]:gap-4">{children}</div>
+    </div>
+  );
+}
+
+function Volume() {
+  const volume = useSettings((s) => s.volume);
+  const muted = useSettings((s) => s.muted);
+  const change = useSettings((s) => s.change);
+  const silent = muted || volume === 0;
+  const Icon = silent ? VolumeX : volume < 50 ? Volume1 : Volume2;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <IconButton keys="M" label={silent ? "Unmute" : "Mute"} onClick={toggleMute}>
+        <Icon />
+      </IconButton>
+      <div className="w-16 @min-[1080px]:w-20">
+        <Slider
+          aria-label="Volume"
+          className={muted ? "opacity-50" : undefined}
+          max={100}
+          min={0}
+          onValueChange={(value) => change({ volume: Number(value), muted: false })}
+          value={volume}
+        />
+      </div>
+    </div>
+  );
+}
+
+function HearingSwitch() {
+  const hearing = usePlayback((s) => s.hearing);
+  const choices: [Hearing, string][] = [
+    ["source", "Source"],
+    ["result", "Result"],
+  ];
+  return (
+    <div aria-label="Listen to" className="flex shrink-0 rounded-md border p-px" role="group">
+      {choices.map(([value, label]) => (
+        <Button
+          aria-pressed={hearing === value}
+          className={hearing === value ? undefined : "text-muted-foreground"}
+          key={value}
+          onClick={() => usePlayback.setState({ hearing: value })}
+          size="xs"
+          variant={hearing === value ? "secondary" : "ghost"}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Names the finished file being played, or offers a choice when there are several. */
+function ResultPicker({
+  outputs,
+  output,
+  onPick,
+}: {
+  outputs: Extracted[];
+  output: Extracted;
+  onPick: (path: string) => void;
+}) {
+  if (outputs.length === 1) {
+    return (
+      <p className="min-w-0 truncate text-muted-foreground" title={output.path}>
+        {folderName(output.path)}
+      </p>
+    );
+  }
+  const choices = outputs.map(({ path }) => ({ value: path, label: folderName(path) }));
+  return (
+    <Select items={choices} onValueChange={(path) => path && onPick(path)} value={output.path}>
+      <SelectTrigger aria-label="File to play" className="max-w-96 min-w-0" size="sm">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        alignItemWithTrigger={false}
+        className="w-max max-w-[32rem] min-w-(--anchor-width)"
+      >
+        {choices.map(({ value, label }) => (
+          <SelectItem key={value} value={value}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+type Sides = {
+  /** Set while a finished file is playing instead of the video. */
+  picker: ReactNode;
+  /** Set once there is a finished file to compare with. */
+  hearing: ReactNode;
+};
+
+function Waveform({
+  item,
+  preview,
+  picker,
+  hearing,
+  onUnplayable,
+}: Sides & { item: Item; preview: Preview; onUnplayable: () => void }) {
+  const isSource = picker === null;
   const container = useRef<HTMLDivElement>(null);
   const [regions] = useState(() => Regions.create());
   const [region, setRegion] = useState<Region | null>(null);
   const [zoom, setZoom] = useState(0);
   const [live, setLive] = useState<Trim | null>(null);
   const original = useSettings((s) => s.kind === "original");
+  const volume = useSettings((s) => s.volume);
+  const muted = useSettings((s) => s.muted);
+  const loop = usePlayback((s) => s.loop);
   const { duration } = preview;
   const locked = isBusy(item);
   const { id } = item;
@@ -174,11 +325,54 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
     return () => observer.disconnect();
   }, [wavesurfer, zoom]);
 
-  const start = live?.start ?? item.trim?.start ?? 0;
-  const end = live?.end ?? item.trim?.end ?? duration;
+  // The trim belongs to the video. A finished file plays from end to end.
+  const trim = isSource ? (live ?? item.trim) : null;
+  const start = trim?.start ?? 0;
+  const end = trim?.end ?? duration;
 
   useEffect(() => {
-    if (!wavesurfer || !isReady) return;
+    wavesurfer?.setVolume(volume / 100);
+    wavesurfer?.setMuted(muted);
+  }, [wavesurfer, volume, muted]);
+
+  useEffect(() => {
+    if (!wavesurfer) return;
+    if (wavesurfer.getMediaElement()?.error) onUnplayable();
+    return wavesurfer.on("error", onUnplayable);
+  }, [wavesurfer, onUnplayable]);
+
+  // Playing stops at the end of the trim, or goes back to its start.
+  const section = useRef({ start, end, loop });
+  useEffect(() => {
+    section.current = { start, end, loop };
+  }, [start, end, loop]);
+  useEffect(() => {
+    if (!wavesurfer) return;
+    let last = 0;
+    const stops = [
+      wavesurfer.on("timeupdate", (now) => {
+        const { start, end, loop } = section.current;
+        // Jumping past the end is allowed. Only playing up to it counts.
+        const jumped = wavesurfer.getMediaElement()?.seeking;
+        const reached = last < end && now >= end && !jumped && wavesurfer.isPlaying();
+        last = now;
+        if (!reached) return;
+        if (!loop) wavesurfer.pause();
+        wavesurfer.setTime(loop ? start : end);
+      }),
+      wavesurfer.on("finish", () => {
+        if (!section.current.loop) return;
+        wavesurfer.setTime(section.current.start);
+        wavesurfer.play().catch((err) => console.error("playback", err));
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [wavesurfer]);
+
+  useEffect(() => {
+    if (!wavesurfer || !isReady || !isSource) return;
     const made = regions.addRegion({
       id: "trim",
       start: 0,
@@ -189,7 +383,7 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
       color: "transparent",
     });
     const stops = [
-      regions.on("region-update", (r) => setLive({ start: r.start, end: r.end })),
+      regions.on("region-update", (r) => setLive({ start: r.start, end: r.end, toEnd: false })),
       regions.on("region-updated", (r) => {
         setLive(null);
         setTrim(id, trimOf(r.start, r.end, duration));
@@ -201,7 +395,7 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
       made.remove();
       setRegion(null);
     };
-  }, [wavesurfer, isReady, regions, duration, id]);
+  }, [wavesurfer, isReady, isSource, regions, duration, id]);
 
   // Typed times, shortcuts and Reset move the handles too.
   useEffect(() => {
@@ -226,28 +420,40 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
       return;
     }
     const now = wavesurfer.getCurrentTime();
-    const inside = now >= start && now < end - SHORTEST;
-    wavesurfer.play(inside ? now : start, end).catch((err) => console.error("playback", err));
+    if (now < start || now >= end - SHORTEST) wavesurfer.setTime(start);
+    wavesurfer.play().catch((err) => console.error("playback", err));
   }, [wavesurfer, start, end]);
 
   useEffect(() => {
     if (!wavesurfer || !isReady) return;
     const mark = (from: number, to: number) => {
-      if (!locked && to - from >= SHORTEST) setTrim(id, trimOf(from, to, duration));
+      if (isSource && !locked && to - from >= SHORTEST) setTrim(id, trimOf(from, to, duration));
     };
     player.current = {
       toggle,
+      skip: (seconds) => {
+        const to = wavesurfer.getCurrentTime() + seconds;
+        wavesurfer.setTime(Math.min(duration, Math.max(0, to)));
+      },
+      toggleLoop,
+      toggleMute,
       markStart: () => mark(wavesurfer.getCurrentTime(), end),
       markEnd: () => mark(start, wavesurfer.getCurrentTime()),
     };
     return () => {
       player.current = null;
     };
-  }, [wavesurfer, isReady, toggle, locked, id, duration, start, end]);
+  }, [wavesurfer, isReady, isSource, toggle, locked, id, duration, start, end]);
+
+  const hint = !trim
+    ? undefined
+    : original
+      ? "Original cuts at the nearest audio packet, usually within 0.03 seconds."
+      : `Keeps ${formatTime(end - start, 1)}`;
 
   return (
     <>
-      <div className="gunmetal flex h-12 shrink-0 items-center gap-4 border-b px-4">
+      <Bar>
         <IconButton
           disabled={!isReady}
           keys="Space"
@@ -258,44 +464,59 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
         >
           {isPlaying ? <Pause className="fill-current" /> : <Play className="fill-current" />}
         </IconButton>
+        <Volume />
+        <IconButton
+          aria-pressed={loop}
+          className={loop ? undefined : "text-muted-foreground"}
+          keys="L"
+          label={item.trim && isSource ? "Loop the trimmed part" : "Loop"}
+          onClick={toggleLoop}
+          variant={loop ? "secondary" : "ghost"}
+        >
+          <Repeat />
+        </IconButton>
         <span className="font-mono text-xs whitespace-nowrap tabular-nums">
           {formatTime(currentTime, 1)}
-          <span className="text-muted-foreground"> / {formatTime(duration, 1)}</span>
+          <span className="hidden text-muted-foreground @min-[1080px]:inline">
+            {" "}
+            / {formatTime(duration, 1)}
+          </span>
         </span>
-        <span aria-hidden className="h-5 w-px bg-border" />
-        <TimeField
-          check={(s) => (s > end - SHORTEST ? "The start has to come before the end" : null)}
-          disabled={locked}
-          label="Start"
-          onChange={(s) => setTrim(id, trimOf(s, end, duration))}
-          value={start}
-        />
-        <TimeField
-          check={(s) =>
-            s > duration + SNAP
-              ? `This video ends at ${formatTime(duration)}`
-              : s < start + SHORTEST
-                ? "The end has to come after the start"
-                : null
-          }
-          disabled={locked}
-          label="End"
-          onChange={(s) => setTrim(id, trimOf(start, s, duration))}
-          value={end}
-        />
-        {item.trim ? (
-          <Button disabled={locked} onClick={() => setTrim(id, null)} size="sm" variant="ghost">
-            <RotateCcw /> Reset
-          </Button>
+        <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+        {picker}
+        {isSource ? (
+          <>
+            <TimeField
+              check={(s) => (s > end - SHORTEST ? "The start has to come before the end" : null)}
+              disabled={locked}
+              label="Start"
+              onChange={(s) => setTrim(id, trimOf(s, end, duration))}
+              value={start}
+            />
+            <TimeField
+              check={(s) =>
+                s > duration + SNAP
+                  ? `This video ends at ${formatTime(duration)}`
+                  : s < start + SHORTEST
+                    ? "The end has to come after the start"
+                    : null
+              }
+              disabled={locked}
+              label="End"
+              onChange={(s) => setTrim(id, trimOf(start, s, duration))}
+              value={end}
+            />
+            {item.trim ? (
+              <Button disabled={locked} onClick={() => setTrim(id, null)} size="sm" variant="ghost">
+                <RotateCcw /> Reset
+              </Button>
+            ) : null}
+          </>
         ) : null}
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {item.trim
-            ? original
-              ? "Original cuts at the nearest audio packet, usually within 0.03 seconds."
-              : `Keeps ${formatTime(end - start, 1)}`
-            : null}
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={hint}>
+          <span className="hidden @min-[1010px]:inline">{hint}</span>
         </p>
-        <div className="flex w-36 shrink-0 items-center gap-2">
+        <div className="flex w-24 shrink-0 @min-[1180px]:w-36 items-center gap-2">
           <ZoomIn aria-hidden className="size-4 text-muted-foreground" />
           <Slider
             aria-label="Zoom"
@@ -305,7 +526,8 @@ function Waveform({ item, preview }: { item: Item; preview: Preview }) {
             value={zoom}
           />
         </div>
-      </div>
+        {hearing}
+      </Bar>
       <div className="min-h-0 flex-1 px-4 pt-1.5 pb-3">
         <div className="wave h-full overflow-hidden" ref={container} />
       </div>
@@ -326,17 +548,29 @@ type Loaded =
   | { state: "ready"; preview: Preview }
   | { state: "failed"; message: string };
 
-function Loader({ item, stream, duration }: { item: Item; stream: number; duration: number }) {
+/** What to play: one track of the video, or one finished file. */
+type Sound = { path: string; stream: number | null; duration: number };
+
+function Loader({ item, sound, picker, hearing }: Sides & { item: Item; sound: Sound }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading", seconds: 0 });
-  const { path } = item;
+  const { path, stream, duration } = sound;
+  const [convert, setConvert] = useState(() => stream === null && !canPlay(path));
+  const onUnplayable = useCallback(() => {
+    if (stream === null) setConvert(true);
+  }, [stream]);
   useEffect(() => {
     let current = true;
+    setLoaded({ state: "loading", seconds: 0 });
+    const onSeconds = (seconds: number) => {
+      if (current) setLoaded((l) => (l.state === "loading" ? { state: "loading", seconds } : l));
+    };
     // Moving quickly down the list shouldn't start work for every row passed.
     const wait = setTimeout(() => {
-      backend
-        .preview(path, stream, (seconds) => {
-          if (current) setLoaded((l) => (l.state === "loading" ? { state: "loading", seconds } : l));
-        })
+      const making =
+        stream === null
+          ? backend.result(path, convert, onSeconds)
+          : backend.preview(path, stream, onSeconds);
+      making
         .then((preview) => {
           if (current) setLoaded({ state: "ready", preview });
         })
@@ -348,25 +582,48 @@ function Loader({ item, stream, duration }: { item: Item; stream: number; durati
       current = false;
       clearTimeout(wait);
     };
-  }, [path, stream]);
+  }, [path, stream, convert]);
 
-  if (loaded.state === "ready") return <Waveform item={item} preview={loaded.preview} />;
-  if (loaded.state === "failed") {
-    return <Message>The preview couldn't be made. {loaded.message}</Message>;
+  if (loaded.state === "ready") {
+    return (
+      <Waveform
+        hearing={hearing}
+        item={item}
+        onUnplayable={onUnplayable}
+        picker={picker}
+        preview={loaded.preview}
+      />
+    );
   }
-  const percent = duration > 0 ? Math.min(99, (loaded.seconds / duration) * 100) : null;
+  const seconds = loaded.state === "loading" ? loaded.seconds : 0;
+  const percent = duration > 0 ? Math.min(99, (seconds / duration) * 100) : null;
   return (
-    <Message>
-      <div className="flex w-64 flex-col gap-3">
-        <span>Drawing the waveform</span>
-        <HaloProgress aria-label="Drawing the waveform" value={percent} />
-      </div>
-    </Message>
+    <>
+      {hearing ? (
+        <Bar>
+          {picker}
+          <span className="flex-1" />
+          {hearing}
+        </Bar>
+      ) : null}
+      <Message>
+        {loaded.state === "failed" ? (
+          <>The preview couldn't be made. {loaded.message}</>
+        ) : (
+          <div className="flex w-64 flex-col gap-3">
+            <span>Drawing the waveform</span>
+            <HaloProgress aria-label="Drawing the waveform" value={percent} />
+          </div>
+        )}
+      </Message>
+    </>
   );
 }
 
 export function Dock() {
   const item = useQueue((s) => s.items.find((i) => i.id === s.selectedId));
+  const hearing = usePlayback((s) => s.hearing);
+  const [picked, setPicked] = useState<string | null>(null);
   let body: ReactNode;
   if (!item) {
     body = <Message>Select a video to hear it and trim it.</Message>;
@@ -376,16 +633,36 @@ export function Dock() {
     body = <Message>There is no audio in this video.</Message>;
   } else {
     const track = chosenTracks(item)[0];
-    body = track ? (
-      <Loader
-        duration={track.duration ?? item.info?.duration ?? 0}
-        item={item}
-        key={`${item.id}:${track.streamIndex}`}
-        stream={track.streamIndex}
-      />
-    ) : (
-      <Message>This file can't be previewed.</Message>
-    );
+    const outputs = item.phase === "done" ? item.outputs : [];
+    const output = outputs.find((o) => o.path === picked) ?? outputs[0];
+    const switcher = output ? <HearingSwitch /> : null;
+    if (output && hearing === "result") {
+      body = (
+        <Loader
+          hearing={switcher}
+          item={item}
+          key={`result:${output.path}`}
+          picker={<ResultPicker onPick={setPicked} output={output} outputs={outputs} />}
+          sound={{ path: output.path, stream: null, duration: output.duration }}
+        />
+      );
+    } else if (track) {
+      body = (
+        <Loader
+          hearing={switcher}
+          item={item}
+          key={`${item.id}:${track.streamIndex}`}
+          picker={null}
+          sound={{
+            path: item.path,
+            stream: track.streamIndex,
+            duration: track.duration ?? item.info?.duration ?? 0,
+          }}
+        />
+      );
+    } else {
+      body = <Message>This file can't be previewed.</Message>;
+    }
   }
   return (
     <section aria-label="Waveform" className="flex h-full flex-col bg-card">

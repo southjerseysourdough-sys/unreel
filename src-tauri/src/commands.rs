@@ -131,6 +131,22 @@ pub async fn preview(
     .await
 }
 
+/// Makes a finished file playable, as it is or converted to something the page can play.
+#[tauri::command]
+pub async fn result(
+    app: AppHandle,
+    path: PathBuf,
+    convert: bool,
+    on_seconds: Channel<f64>,
+) -> Reply<Preview> {
+    blocking(app, move |state| {
+        state.result(&path, convert, |seconds| {
+            let _ = on_seconds.send(seconds);
+        })
+    })
+    .await
+}
+
 /// Shows a finished file in Explorer or Finder.
 #[tauri::command]
 pub async fn show_in_folder(path: PathBuf) -> Reply<()> {

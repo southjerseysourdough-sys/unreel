@@ -11,9 +11,9 @@ import {
   type Progress,
   toFailure,
   type Trim,
-} from "./backend";
-import { folderName, plural } from "./display";
-import { destination, outputFormat, useSettings } from "./settings";
+} from "./backend.ts";
+import { folderName, plural } from "./display.ts";
+import { destination, outputFormat, useSettings } from "./settings.ts";
 
 export type Phase =
   | "probing"
@@ -173,6 +173,7 @@ export function extractItems(ids: string[]) {
         sampleRate: settings.kind === "original" ? null : settings.sampleRate,
         trim: item.trim,
         normalize: settings.kind !== "original" && settings.normalize,
+        soften: settings.kind !== "original" && settings.soften,
       })),
     );
     update(item.id, {
@@ -192,6 +193,11 @@ export function extractItems(ids: string[]) {
 
 export function extractReady() {
   extractItems(get().items.filter((i) => i.phase === "ready").map((i) => i.id));
+}
+
+/** Runs every finished video again with the settings as they are now. */
+export function extractFinished() {
+  extractItems(get().items.filter((i) => i.phase === "done").map((i) => i.id));
 }
 
 export async function retry(ids: string[]) {

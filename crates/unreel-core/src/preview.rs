@@ -1,4 +1,4 @@
-//! A small, playable copy of a track and the shape of its waveform.
+//! A playable copy of a track and the shape of its waveform.
 
 use std::path::{Path, PathBuf};
 
@@ -90,7 +90,7 @@ fn shrink(peaks: &[f32], limit: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Makes a small MP3 copy at `audio` for playback, and reads its peaks in the
+/// Makes an MP3 copy at `audio` for playback, and reads its peaks in the
 /// same pass. Silence is added at the start if the audio begins late, so times
 /// match the video's.
 pub fn build_preview(
@@ -109,8 +109,8 @@ pub fn build_preview(
     command.args(["-map", &map, "-map_metadata", "-1", "-map_chapters", "-1", "-af", align]);
     // MP3 at a fixed bitrate: quick to make, exact to seek in, and every webview
     // plays it. AAC took about four times as long.
-    command.args(["-c:a", "libmp3lame", "-compression_level", "9", "-b:a", "96k"]);
-    command.args(["-ac", "2", "-ar", "32000", "-f", "mp3"]).arg(file_url(audio)?);
+    command.args(["-c:a", "libmp3lame", "-compression_level", "9", "-b:a", "256k"]);
+    command.args(["-ac", "2", "-ar", "48000", "-f", "mp3"]).arg(file_url(audio)?);
     command.args(["-map", &map, "-af", align, "-ac", "1", "-ar", &rate]);
     command.args(["-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]);
 
@@ -140,17 +140,50 @@ pub fn overview_peaks(
     count: usize,
     cancel: &CancelToken,
 ) -> Result<Vec<f32>> {
+    Ok(read_peaks(tools, audio, count, cancel, |_| {})?.0)
+}
+
+/// Copies a finished audio file to `copy` for playback, and reads its peaks.
+pub fn copy_for_playback(
+    tools: &Tools,
+    audio: &Path,
+    copy: &Path,
+    cancel: &CancelToken,
+    on_seconds: impl FnMut(f64),
+) -> Result<Preview> {
+    let (peaks, duration) = read_peaks(tools, audio, MAX_PEAKS, cancel, on_seconds)?;
+    if peaks.is_empty() {
+        return Err(Error::Corrupt);
+    }
+    if let Err(err) = std::fs::copy(audio, copy) {
+        let _ = std::fs::remove_file(copy);
+        return Err(Error::from_io(err, audio));
+    }
+    Ok(Preview { audio: copy.to_path_buf(), peaks, duration })
+}
+
+fn read_peaks(
+    tools: &Tools,
+    audio: &Path,
+    limit: usize,
+    cancel: &CancelToken,
+    mut on_seconds: impl FnMut(f64),
+) -> Result<(Vec<f32>, f64)> {
     let mut command = ffmpeg(tools);
     command.args(["-protocol_whitelist", "file", "-i"]).arg(file_url(audio)?);
     command.args(["-map", "0:a:0", "-ac", "1", "-ar", &PEAK_RATE.to_string()]);
     command.args(["-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]);
     let mut builder = PeakBuilder::default();
-    run(command, tools, cancel, audio, None, |event| {
-        if let FfmpegEvent::OutputChunk(bytes) = event {
-            builder.push(bytes);
+    run(command, tools, cancel, audio, None, |event| match event {
+        FfmpegEvent::OutputChunk(bytes) => builder.push(bytes),
+        FfmpegEvent::Progress(progress) => {
+            if let Some(time) = FfmpegTimeDuration::from_str(&progress.time) {
+                on_seconds(time.as_seconds());
+            }
         }
+        _ => {}
     })?;
-    Ok(builder.finish(count).0)
+    Ok(builder.finish(limit))
 }
 
 #[cfg(test)]

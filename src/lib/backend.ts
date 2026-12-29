@@ -33,7 +33,8 @@ export type OutputFormat =
   | { kind: "mp3"; bitrate: number }
   | { kind: "m4a"; bitrate: number };
 export type Destination = { kind: "besideSource" } | { kind: "folder"; path: string };
-export type Trim = { start: number; end: number };
+/** `toEnd` means the end was left alone, so `end` is only where the audio stops. */
+export type Trim = { start: number; end: number; toEnd: boolean };
 
 export type ExtractRequest = {
   source: string;
@@ -43,6 +44,7 @@ export type ExtractRequest = {
   sampleRate: number | null;
   trim: Trim | null;
   normalize: boolean;
+  soften: boolean;
 };
 
 export type Progress = { stage: "measuring" | "extracting"; fraction: number | null };
@@ -79,6 +81,8 @@ export const backend = {
   overview: (path: string, count: number) => invoke<number[]>("overview", { path, count }),
   preview: (path: string, streamIndex: number, onSeconds: (s: number) => void) =>
     invoke<Preview>("preview", { path, streamIndex, onSeconds: channel(onSeconds) }),
+  result: (path: string, convert: boolean, onSeconds: (s: number) => void) =>
+    invoke<Preview>("result", { path, convert, onSeconds: channel(onSeconds) }),
   showInFolder: (path: string) => invoke<void>("show_in_folder", { path }),
   audioUrl: (path: string) => convertFileSrc(path),
 };

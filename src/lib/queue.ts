@@ -28,6 +28,9 @@ export type Phase =
 /** How the film strip in a row gives way to the waveform. */
 export type Reveal = "strip" | "peel" | "fade" | "shown";
 
+/** A finished file, and where in the video it starts. */
+export type Output = Extracted & { start: number };
+
 export type Item = {
   id: string;
   path: string;
@@ -40,7 +43,7 @@ export type Item = {
   progress: number | null;
   stage: Progress["stage"];
   failure: Failure | null;
-  outputs: Extracted[];
+  outputs: Output[];
   peaks: number[] | null;
   reveal: Reveal;
 };
@@ -157,12 +160,33 @@ async function probe(item: Item) {
 /** Requests are made when a file is queued, so later changes don't affect it. */
 const requests = new Map<string, ExtractRequest[]>();
 const stopping = new Set<string>();
+/** What a finished video had before it was run again, in case that's cancelled. */
+const earlier = new Map<string, Pick<Item, "outputs" | "peaks">>();
+
+/** The files from last time are still there, so a cancelled video that had some is still finished. */
+function cancelled(id: string, outputs: Output[]) {
+  const before = earlier.get(id);
+  if (!before) {
+    update(id, { phase: "cancelled", failure: null, outputs, progress: null });
+    return;
+  }
+  update(id, {
+    phase: "done",
+    outputs: [...outputs, ...before.outputs],
+    peaks: before.peaks,
+    reveal: before.peaks ? "shown" : "strip",
+    progress: null,
+  });
+  // It didn't finish in this run, so it isn't counted as saved by it.
+  set((s) => ({ batch: s.batch.filter((other) => other !== id) }));
+}
 
 export function extractItems(ids: string[]) {
   const settings = useSettings.getState();
   const items = ids.map(find).filter((item) => item !== undefined && canExtract(item)) as Item[];
   if (items.length === 0) return;
   for (const item of items) {
+    if (item.phase === "done") earlier.set(item.id, { outputs: item.outputs, peaks: item.peaks });
     requests.set(
       item.id,
       chosenTracks(item).map((track) => ({
@@ -220,6 +244,7 @@ function startMore() {
     void work(item.id).finally(() => {
       requests.delete(item.id);
       stopping.delete(item.id);
+      earlier.delete(item.id);
       startMore();
       finishBatch();
     });
@@ -231,7 +256,7 @@ useSettings.subscribe((now, before) => {
 
 async function work(id: string) {
   const list = requests.get(id) ?? [];
-  const outputs: Extracted[] = [];
+  const outputs: Output[] = [];
   try {
     for (const [i, request] of list.entries()) {
       if (stopping.has(id)) throw { code: "cancelled", message: "Cancelled." } satisfies Failure;
@@ -240,13 +265,13 @@ async function work(id: string) {
         const progress = fraction === null ? null : (i + fraction) / list.length;
         update(id, { stage, progress });
       });
-      outputs.push(output);
+      outputs.push({ ...output, start: request.trim?.start ?? 0 });
     }
   } catch (err) {
     const failure = toFailure(err);
     // Tracks that finished before this one are kept.
-    const phase = failure.code === "cancelled" ? "cancelled" : "failed";
-    update(id, { phase, failure, outputs, progress: null });
+    if (failure.code === "cancelled") cancelled(id, outputs);
+    else update(id, { phase: "failed", failure, outputs, progress: null });
     return;
   }
   update(id, { phase: "done", outputs, progress: 1 });
@@ -256,8 +281,9 @@ async function work(id: string) {
 export function cancelItem(id: string) {
   const item = find(id);
   if (item?.phase === "queued") {
-    update(id, { phase: "cancelled", failure: null, progress: null });
+    cancelled(id, []);
     requests.delete(id);
+    earlier.delete(id);
     finishBatch();
   } else if (item?.phase === "working" && !stopping.has(id)) {
     stopping.add(id);
@@ -298,6 +324,10 @@ function finishBatch() {
 
 export function retryFailed() {
   void retry(get().items.filter((i) => i.phase === "failed").map((i) => i.id));
+}
+
+export function retryCancelled() {
+  void retry(get().items.filter((i) => i.phase === "cancelled").map((i) => i.id));
 }
 
 export async function showInFolder(path: string) {

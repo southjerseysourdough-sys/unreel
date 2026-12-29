@@ -20,6 +20,13 @@ npm run ffmpeg      # fetches the pinned, checksum-verified FFmpeg build (Window
 npm run tauri dev
 ```
 
+## Disclaimer
+
+**You are responsible for how you use Unreel.** The authors and contributors are
+not responsible for how people use this app or for anything made with it. Only
+extract audio from videos you own or have the right to use. Unreel is provided
+"as is", with no warranty. Read the [full disclaimer](DISCLAIMER.md).
+
 ## License
 
 Unreel's own code is [MIT](LICENSE).

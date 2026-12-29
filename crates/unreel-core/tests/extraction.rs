@@ -7,7 +7,6 @@ use std::process::{Command, Output};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use tempfile::TempDir;
 use unreel_core::*;
 
 const SECONDS: f64 = 4.0;
@@ -34,12 +33,15 @@ fn run(program: &Path, args: &[&str], dir: &Path) -> Output {
     out
 }
 
-/// Every sample, made once and shared by all the tests.
+/// Every sample, made once and shared by all the tests. They stay in one folder
+/// under `target`, which the next run replaces, so they can't pile up.
 fn samples() -> &'static Path {
-    static DIR: OnceLock<TempDir> = OnceLock::new();
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("samples");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.as_path();
         let make = |name: &str, codecs: &[&str]| {
             let mut args = vec!["-v", "error", "-y", "-f", "lavfi", "-i"];
             args.push("testsrc=size=160x90:rate=10:duration=4");
@@ -97,7 +99,6 @@ fn samples() -> &'static Path {
         ], path);
         dir
     })
-    .path()
 }
 
 fn request(source: &Path, out: &Path, format: OutputFormat) -> ExtractRequest {
@@ -113,7 +114,12 @@ fn request(source: &Path, out: &Path, format: OutputFormat) -> ExtractRequest {
         sample_rate: None,
         trim: None,
         normalize: false,
+        soften: false,
     }
+}
+
+fn cut(start: f64, end: f64) -> Trim {
+    Trim { start, end, to_end: false }
 }
 
 fn go(request: &ExtractRequest) -> Result<Extracted> {
@@ -371,7 +377,7 @@ fn trimming_a_copy_keeps_whole_packets_near_the_cut() {
     for name in ["aac.mp4", "opus.webm", "mp3.avi"] {
         let source = samples().join(name);
         let done = go(&ExtractRequest {
-            trim: Some(Trim { start: 1.0, end: 3.0 }),
+            trim: Some(cut(1.0, 3.0)),
             ..request(&source, out.path(), OutputFormat::Original)
         })
         .unwrap();
@@ -385,7 +391,7 @@ fn trimming_a_copy_keeps_whole_packets_near_the_cut() {
 fn trimming_an_encode_is_exact() {
     let out = tempfile::tempdir().unwrap();
     let done = go(&ExtractRequest {
-        trim: Some(Trim { start: 1.25, end: 2.75 }),
+        trim: Some(cut(1.25, 2.75)),
         ..request(
             &samples().join("aac.mp4"),
             out.path(),
@@ -394,6 +400,105 @@ fn trimming_an_encode_is_exact() {
     })
     .unwrap();
     assert!((done.duration - 1.5).abs() < 0.001, "lasts {}", done.duration);
+}
+
+/// The loudest sample in each millisecond, from 0 to 1.
+fn loudness_by_ms(path: &Path) -> Vec<f32> {
+    #[rustfmt::skip]
+    let out = run(&tools().ffmpeg, &[
+        "-v", "error", "-i", path.to_str().unwrap(), "-ac", "1", "-ar", "48000",
+        "-c:a", "pcm_f32le", "-f", "f32le", "-",
+    ], samples());
+    let samples: Vec<f32> =
+        out.stdout.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b).abs()).collect();
+    samples.chunks(48).map(|ms| ms.iter().copied().fold(0.0, f32::max)).collect()
+}
+
+/// A steady tone, so any change in level is a fade.
+fn tone(dir: &Path) -> PathBuf {
+    let path = dir.join("tone.mkv");
+    #[rustfmt::skip]
+    run(&tools().ffmpeg, &[
+        "-v", "error", "-y", "-f", "lavfi", "-i", "color=size=64x64:rate=10:duration=5",
+        "-f", "lavfi", "-i", "sine=frequency=2000:sample_rate=48000:duration=4",
+        "-c:v", "mpeg4", "-c:a", "pcm_s16le", path.to_str().unwrap(),
+    ], dir);
+    path
+}
+
+#[test]
+fn softening_fades_only_the_edges_that_were_cut() {
+    let out = tempfile::tempdir().unwrap();
+    let source = tone(out.path());
+    // The sound is 4 seconds long, and the picture 5.
+    for (trim, starts_soft, ends_soft) in [
+        (Some(cut(1.0, 2.0)), true, true),
+        (Some(cut(0.0, 2.0)), false, true),
+        (Some(Trim { start: 1.0, end: 4.0, to_end: true }), true, false),
+        (None, false, false),
+    ] {
+        for soften in [true, false] {
+            let format = OutputFormat::Wav { depth: WavDepth::Float32 };
+            let request = ExtractRequest { trim, soften, ..request(&source, out.path(), format) };
+            let done = go(&request).unwrap();
+            let levels = loudness_by_ms(&done.path);
+            let full = levels[levels.len() / 2];
+            let soft = |ms: f32| ms < full * 0.2;
+            let about = format!("{trim:?}, soften {soften}");
+            assert_eq!(soft(levels[0]), soften && starts_soft, "start of {about}");
+            assert_eq!(soft(levels[levels.len() - 1]), soften && ends_soft, "end of {about}");
+            // Everything between the fades is as loud as it was.
+            assert!(levels[10..levels.len() - 10].iter().all(|ms| *ms > full * 0.95), "{about}");
+        }
+    }
+}
+
+#[test]
+fn softening_a_very_short_clip_still_leaves_sound_in_it() {
+    let out = tempfile::tempdir().unwrap();
+    let source = tone(out.path());
+    let done = go(&ExtractRequest {
+        trim: Some(cut(1.0, 1.012)),
+        soften: true,
+        ..request(&source, out.path(), OutputFormat::Wav { depth: WavDepth::Float32 })
+    })
+    .unwrap();
+    let levels = loudness_by_ms(&done.path);
+    assert_eq!(levels.len(), 12);
+    let loudest = levels.iter().copied().fold(0.0, f32::max);
+    assert!(loudest > 0.05, "{levels:?}");
+    assert!(levels[0] < loudest * 0.4 && levels[11] < loudest * 0.4, "{levels:?}");
+}
+
+#[test]
+fn softening_comes_after_loudness_and_never_touches_a_copy() {
+    let out = tempfile::tempdir().unwrap();
+    let source = tone(out.path());
+    let request = ExtractRequest {
+        trim: Some(cut(0.5, 3.5)),
+        normalize: true,
+        soften: true,
+        ..request(&source, out.path(), OutputFormat::Wav { depth: WavDepth::Float32 })
+    };
+    let levels = loudness_by_ms(&go(&request).unwrap().path);
+    let full = levels[levels.len() / 2];
+    assert!(levels[0] < full * 0.2 && levels[levels.len() - 1] < full * 0.2);
+
+    let copy = ExtractRequest { format: OutputFormat::Original, normalize: false, ..request };
+    assert_eq!(go(&copy).unwrap_err().code(), "invalid_options");
+}
+
+#[test]
+fn doing_it_again_with_other_settings_keeps_the_earlier_file() {
+    let out = tempfile::tempdir().unwrap();
+    let source = samples().join("aac.mp4");
+    let mp3 = |bitrate| request(&source, out.path(), OutputFormat::Mp3 { bitrate });
+    let first = go(&mp3(Mp3Bitrate::K128)).unwrap().path;
+    let before = fs::read(&first).unwrap();
+    let second = go(&mp3(Mp3Bitrate::K320)).unwrap().path;
+    assert_eq!(names_in(out.path()), ["aac (2).mp3", "aac.mp3"]);
+    assert_ne!(first, second);
+    assert!(fs::read(&first).unwrap() == before);
 }
 
 #[test]
@@ -514,10 +619,30 @@ fn previews_match_the_video_timeline() {
     assert_eq!(preview.peaks.len(), 48_000);
     assert!(preview.peaks.iter().all(|p| (0.0..=1.0).contains(p)));
     assert!(preview.peaks.iter().any(|p| *p > 0.05));
-    assert_eq!(codec_of(&audio).0, "mp3");
+    let made = probe(&tools(), &audio).unwrap();
+    assert_eq!((made.tracks[0].codec.as_str(), made.tracks[0].sample_rate), ("mp3", 48_000));
+    assert_eq!(made.tracks[0].bit_rate, Some(256_000));
 
     let small = overview_peaks(&tools(), &audio, 120, &CancelToken::new()).unwrap();
     assert_eq!(small.len(), 120);
+}
+
+#[test]
+fn a_finished_file_is_copied_as_it_is_for_playback() {
+    let out = tempfile::tempdir().unwrap();
+    let format = OutputFormat::Wav { depth: WavDepth::Int24 };
+    let done = go(&request(&samples().join("aac.mp4"), out.path(), format)).unwrap();
+    let copy = out.path().join("copy.wav");
+    let token = CancelToken::new();
+    let sound = copy_for_playback(&tools(), &done.path, &copy, &token, |_| {}).unwrap();
+    assert!(fs::read(&done.path).unwrap() == fs::read(&copy).unwrap());
+    assert!((sound.duration - done.duration).abs() < 0.01 && !sound.peaks.is_empty());
+
+    fs::remove_file(&copy).unwrap();
+    fs::remove_file(&done.path).unwrap();
+    let gone = copy_for_playback(&tools(), &done.path, &copy, &token, |_| {}).unwrap_err();
+    assert_eq!(gone.code(), "file_missing");
+    assert!(!copy.exists());
 }
 
 #[test]

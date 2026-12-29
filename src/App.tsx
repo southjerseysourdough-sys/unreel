@@ -54,11 +54,25 @@ function useShortcuts() {
         }
         return;
       }
-      if (event.altKey || target.closest("input,textarea")) return;
+      // Typing in a box, or in a closed list, which picks a choice by its first letter.
+      const onSlider = target.matches("input[type=range]");
+      if (event.altKey || (target.closest("input,textarea,[role=combobox]") && !onSlider)) return;
       const onRow = target.matches("[data-row]");
-      if (key === " " && (onRow || !target.closest("button,summary,[role]"))) {
+      const arrow = { arrowleft: -1, arrowright: 1 }[key];
+      if (arrow) {
+        // Sliders and the bars between panels use the arrow keys themselves.
+        if (onSlider || target.closest("[role=separator]")) return;
+        event.preventDefault();
+        player.current?.skip(arrow * (event.shiftKey ? 1 : 5));
+      } else if (key === " " && (onRow || onSlider || !target.closest("button,summary,[role]"))) {
         event.preventDefault();
         if (!event.repeat) player.current?.toggle();
+      } else if (event.repeat) {
+        // Holding a letter down shouldn't flick a setting on and off.
+      } else if (key === "m") {
+        player.current?.toggleMute();
+      } else if (key === "l") {
+        player.current?.toggleLoop();
       } else if (key === "i") {
         player.current?.markStart();
       } else if (key === "o") {

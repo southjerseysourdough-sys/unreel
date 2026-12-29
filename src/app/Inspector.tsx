@@ -21,7 +21,17 @@ import {
   trackDetails,
   trackLabel,
 } from "@/lib/display";
-import { canExtract, chosenTracks, extractItems, extractReady, isBusy, type Item, setTrack, useQueue } from "@/lib/queue";
+import {
+  canExtract,
+  chosenTracks,
+  extractFinished,
+  extractItems,
+  extractReady,
+  isBusy,
+  type Item,
+  setTrack,
+  useQueue,
+} from "@/lib/queue";
 import { type FormatKind, MAX_JOBS, useSettings } from "@/lib/settings";
 import type { WavDepth } from "@/lib/backend";
 import { MOD, pickDestination } from "./picking";
@@ -78,6 +88,40 @@ function Pick<T extends string | number | null>({
           ))}
         </SelectContent>
       </Select>
+    </div>
+  );
+}
+
+function Toggle({
+  label,
+  note,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <label className="flex flex-col" htmlFor={id}>
+        <span>{label}</span>
+        <span className="text-xs text-muted-foreground" id={`${id}-note`}>
+          {note}
+        </span>
+      </label>
+      <Switch
+        aria-describedby={`${id}-note`}
+        checked={checked}
+        className="mt-0.5"
+        disabled={disabled}
+        id={id}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }
@@ -148,7 +192,6 @@ function FileSection({ item }: { item: Item }) {
 
 function OutputSection({ item }: { item: Item | undefined }) {
   const s = useSettings();
-  const switchId = useId();
   const original = s.kind === "original";
   const extensions = item ? [...new Set(chosenTracks(item).map(originalExtension))] : [];
   return (
@@ -191,21 +234,20 @@ function OutputSection({ item }: { item: Item | undefined }) {
           value={s.sampleRate}
         />
       )}
-      <div className="flex items-start justify-between gap-3">
-        <label className="flex flex-col" htmlFor={switchId}>
-          <span>Even out loudness</span>
-          <span className="text-xs text-muted-foreground">
-            {original ? "Needs a format other than Original" : "Two passes, to −16 LUFS"}
-          </span>
-        </label>
-        <Switch
-          checked={!original && s.normalize}
-          className="mt-0.5"
-          disabled={original}
-          id={switchId}
-          onCheckedChange={(normalize) => s.change({ normalize })}
-        />
-      </div>
+      <Toggle
+        checked={!original && s.normalize}
+        disabled={original}
+        label="Even out loudness"
+        note={original ? "Needs a format other than Original" : "Two passes, to −16 LUFS"}
+        onChange={(normalize) => s.change({ normalize })}
+      />
+      <Toggle
+        checked={!original && s.soften}
+        disabled={original}
+        label="Soften cut edges"
+        note={original ? "Original is a copy, so it can't be faded" : "A 10 ms fade where you trimmed"}
+        onChange={(soften) => s.change({ soften })}
+      />
     </Section>
   );
 }
@@ -259,7 +301,10 @@ export function Inspector() {
   const items = useQueue((s) => s.items);
   const selected = useQueue((s) => s.items.find((item) => item.id === s.selectedId));
   const ready = items.filter((item) => item.phase === "ready").length;
+  const finished = items.filter((item) => item.phase === "done").length;
   const busy = items.some(isBusy);
+  // With one finished video, the button for the selected video already does this.
+  const redoAll = ready === 0 && finished > 1 && !busy;
   return (
     <aside aria-label="Output settings" className="flex h-full flex-col bg-card">
       <ScrollArea className="min-h-0 flex-1">
@@ -267,7 +312,12 @@ export function Inspector() {
         <OutputSection item={selected} />
         <PlaceSection />
       </ScrollArea>
-      <div className="border-t p-4">
+      <div className="flex flex-col gap-2 border-t p-4">
+        {redoAll ? (
+          <Button className="h-10 w-full text-sm font-semibold" onClick={extractFinished}>
+            Extract all {finished} again
+          </Button>
+        ) : null}
         {ready > 0 ? (
           <Button className="h-10 w-full text-sm font-semibold" onClick={extractReady}>
             {busy ? `Add ${plural(ready, "video")} to the run` : `Extract ${plural(ready, "video")}`}
@@ -280,7 +330,11 @@ export function Inspector() {
             onClick={() => selected && extractItems([selected.id])}
             variant="outline"
           >
-            {selected && isBusy(selected) ? "Extracting" : "Extract this video again"}
+            {selected && isBusy(selected)
+              ? "Extracting"
+              : redoAll
+                ? "Extract only this one again"
+                : "Extract this video again"}
           </Button>
         )}
       </div>

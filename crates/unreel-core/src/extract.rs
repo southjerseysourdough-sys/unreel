@@ -15,9 +15,12 @@ use crate::process::{CancelToken, Tools, ffmpeg, file_url, run};
 
 /// Seconds from the start of the video.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Trim {
     pub start: f64,
     pub end: f64,
+    /// The end was left alone, so `end` is only where the audio stops by itself.
+    pub to_end: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +41,8 @@ pub struct ExtractRequest {
     pub sample_rate: Option<u32>,
     pub trim: Option<Trim>,
     pub normalize: bool,
+    /// Fades each cut edge briefly, so it doesn't click.
+    pub soften: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,6 +71,27 @@ pub struct Extracted {
 
 /// Loudness targets: -16 LUFS suits speech and music on phones and computers.
 const LOUDNESS: &str = "loudnorm=I=-16:TP=-1.5:LRA=11";
+
+/// Seconds. Long enough to hide a click, too short to hear as a fade.
+const FADE: f64 = 0.01;
+
+/// Fades for the edges that were cut, or `None` when neither was. The filter's
+/// clock starts at the trim's start.
+fn fades(trim: Trim, source_duration: f64) -> Option<String> {
+    let cut_start = trim.start > 0.0;
+    let cut_end = !trim.to_end && (source_duration <= 0.0 || trim.end < source_duration);
+    let length = trim.end - trim.start;
+    // Two fades share a clip that is too short for both, and meet in the middle.
+    let fade = FADE.min(if cut_start && cut_end { length / 2.0 } else { length });
+    let mut filters = Vec::new();
+    if cut_start {
+        filters.push(format!("afade=t=in:st=0:d={fade:.6}"));
+    }
+    if cut_end {
+        filters.push(format!("afade=t=out:st={:.6}:d={fade:.6}", length - fade));
+    }
+    (!filters.is_empty()).then(|| filters.join(","))
+}
 
 /// What FFmpeg's loudnorm filter reports after its first pass.
 #[derive(Debug, Deserialize)]
@@ -110,7 +136,7 @@ fn check_trim(trim: Trim, duration: f64) -> Result<Trim> {
     let valid = trim.start.is_finite() && end.is_finite() && trim.start >= 0.0;
     // Under a hundredth of a second there may be nothing to write.
     if valid && end - trim.start >= 0.01 {
-        Ok(Trim { start: trim.start, end })
+        Ok(Trim { end, ..trim })
     } else {
         Err(Error::InvalidTrim)
     }
@@ -172,6 +198,11 @@ pub fn extract(
             "Original keeps the audio as it is, so loudness can't be evened out.",
         ));
     }
+    if request.soften && request.format.is_original() {
+        return Err(Error::InvalidOptions(
+            "Original keeps the audio as it is, so its edges can't be faded.",
+        ));
+    }
     let info = probe(tools, &request.source)?;
     if info.tracks.is_empty() {
         return Err(Error::NoAudio);
@@ -194,7 +225,7 @@ pub fn extract(
         on_progress(Progress { stage, fraction: within.map(|f| (pass + f) / passes) });
     };
 
-    let mut filter = None;
+    let mut filters = Vec::new();
     if request.normalize {
         report(Stage::Measuring, 0.0, 0.0);
         let mut command = ffmpeg(tools);
@@ -207,7 +238,11 @@ pub fn extract(
         })?;
         let measured = Loudness::from_log(&log)
             .ok_or_else(|| Error::Ffmpeg("the loudness couldn't be measured".into()))?;
-        filter = measured.filter();
+        filters.extend(measured.filter());
+    }
+    // Last, so that evening out the loudness can't lift the faded edges back up.
+    if request.soften {
+        filters.extend(trim.and_then(|t| fades(t, info.duration)));
     }
 
     let folder = match &request.destination {
@@ -239,8 +274,8 @@ pub fn extract(
         // Without this, a copy starts at the seek point rather than the trim point.
         command.args(["-copypriorss", "0"]);
     }
-    if let Some(filter) = &filter {
-        command.args(["-af", filter]);
+    if !filters.is_empty() {
+        command.args(["-af", &filters.join(",")]);
     }
     command.args(&recipe.args);
     command.arg(file_url(&temp)?);
@@ -307,11 +342,33 @@ mod tests {
     }
 
     #[test]
+    fn only_cut_edges_are_faded() {
+        let of = |start, end, to_end| fades(Trim { start, end, to_end }, 10.0);
+        let (fade_in, fade_out) =
+            ("afade=t=in:st=0:d=0.010000", "afade=t=out:st=2.990000:d=0.010000");
+        assert_eq!(of(2.0, 5.0, false), Some(format!("{fade_in},{fade_out}")));
+        assert_eq!(of(0.0, 3.0, false).as_deref(), Some(fade_out));
+        assert_eq!(of(7.0, 10.0, false).as_deref(), Some(fade_in));
+        // The audio can stop before the picture does. That isn't a cut.
+        assert_eq!(of(7.0, 9.5, true).as_deref(), Some(fade_in));
+        assert_eq!(of(0.0, 9.5, true), None);
+    }
+
+    #[test]
+    fn short_clips_share_their_length_between_fades() {
+        let of = |start, end| fades(Trim { start, end, to_end: false }, 10.0);
+        let both = "afade=t=in:st=0:d=0.006000,afade=t=out:st=0.006000:d=0.006000";
+        assert_eq!(of(1.0, 1.012).as_deref(), Some(both));
+        assert_eq!(of(0.0, 0.012).as_deref(), Some("afade=t=out:st=0.002000:d=0.010000"));
+    }
+
+    #[test]
     fn trims_are_checked() {
-        assert!(check_trim(Trim { start: 2.0, end: 1.0 }, 10.0).is_err());
-        assert!(check_trim(Trim { start: -1.0, end: 1.0 }, 10.0).is_err());
-        assert!(check_trim(Trim { start: 11.0, end: 12.0 }, 10.0).is_err());
-        assert!(check_trim(Trim { start: f64::NAN, end: 1.0 }, 10.0).is_err());
-        assert!(check_trim(Trim { start: 1.0, end: 99.0 }, 10.0).is_ok_and(|t| t.end == 10.0));
+        let trim = |start, end| Trim { start, end, to_end: false };
+        assert!(check_trim(trim(2.0, 1.0), 10.0).is_err());
+        assert!(check_trim(trim(-1.0, 1.0), 10.0).is_err());
+        assert!(check_trim(trim(11.0, 12.0), 10.0).is_err());
+        assert!(check_trim(trim(f64::NAN, 1.0), 10.0).is_err());
+        assert!(check_trim(trim(1.0, 99.0), 10.0).is_ok_and(|t| t.end == 10.0));
     }
 }

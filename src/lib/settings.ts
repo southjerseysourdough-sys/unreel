@@ -1,4 +1,4 @@
-// Output choices, kept between launches.
+// Output choices and the volume, kept between launches.
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { create } from "zustand";
 import type { Destination, OutputFormat, WavDepth } from "./backend";
@@ -15,6 +15,11 @@ export type Settings = {
   saveTo: "beside" | "folder";
   folder: string | null;
   jobs: number;
+  /** Fade the edges that were cut, so they don't click. */
+  soften: boolean;
+  /** For listening in the app, 0 to 100. It never changes the saved files. */
+  volume: number;
+  muted: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -27,6 +32,9 @@ const DEFAULTS: Settings = {
   saveTo: "beside",
   folder: null,
   jobs: 2,
+  soften: false,
+  volume: 100,
+  muted: false,
 };
 
 export const MAX_JOBS = 6;
@@ -39,6 +47,9 @@ function clean(saved: Partial<Settings>): Settings {
     (...options: unknown[]) =>
     (v: unknown) =>
       options.includes(v);
+  const flag = (v: unknown) => typeof v === "boolean";
+  const whole = (least: number, most: number) => (v: unknown) =>
+    Number.isInteger(v) && Number(v) >= least && Number(v) <= most;
   const folder = pick("folder", (v) => typeof v === "string" && v !== "");
   return {
     kind: pick("kind", oneOf("original", "wav", "flac", "mp3", "m4a")),
@@ -46,10 +57,13 @@ function clean(saved: Partial<Settings>): Settings {
     mp3Bitrate: pick("mp3Bitrate", oneOf(128, 192, 256, 320)),
     m4aBitrate: pick("m4aBitrate", oneOf(128, 192, 256)),
     sampleRate: pick("sampleRate", oneOf(null, 44100, 48000)),
-    normalize: pick("normalize", (v) => typeof v === "boolean"),
+    normalize: pick("normalize", flag),
     folder,
     saveTo: folder === null ? "beside" : pick("saveTo", oneOf("beside", "folder")),
-    jobs: pick("jobs", (v) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= MAX_JOBS),
+    jobs: pick("jobs", whole(1, MAX_JOBS)),
+    soften: pick("soften", flag),
+    volume: pick("volume", whole(0, 100)),
+    muted: pick("muted", flag),
   };
 }
 
@@ -65,6 +79,12 @@ export const useSettings = create<SettingsState>()((set, get) => ({
     store?.set("settings", settings).catch((err) => console.error("could not save settings", err));
   },
 }));
+
+export function toggleMute() {
+  const { muted, volume, change } = useSettings.getState();
+  // At zero there is nothing to go back to, so unmuting picks a level you can hear.
+  change(muted || volume === 0 ? { muted: false, volume: volume || 50 } : { muted: true });
+}
 
 export async function loadSettings() {
   try {

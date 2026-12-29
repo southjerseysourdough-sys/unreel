@@ -74,6 +74,7 @@ pub fn run() {
             commands::cancel,
             commands::overview,
             commands::preview,
+            commands::result,
             commands::show_in_folder,
         ])
         .build(tauri::generate_context!());

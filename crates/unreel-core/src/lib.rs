@@ -16,6 +16,6 @@ pub use error::{Error, Result};
 pub use extract::{Destination, ExtractRequest, Extracted, Progress, Stage, Trim, extract};
 pub use format::{AacBitrate, Mp3Bitrate, OutputFormat, WavDepth};
 pub use naming::{VIDEO_EXTENSIONS, find_videos, is_video_path};
-pub use preview::{Preview, build_preview, overview_peaks};
+pub use preview::{Preview, build_preview, copy_for_playback, overview_peaks};
 pub use probe::{AudioTrack, MediaInfo, probe};
 pub use process::{CancelToken, Tools};

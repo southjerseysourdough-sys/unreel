@@ -8,9 +8,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use unreel_core::{CancelToken, Preview, Result, Tools, build_preview};
+use unreel_core::{CancelToken, Preview, Result, Tools, build_preview, copy_for_playback};
 
 const PREVIEW_JOB: &str = "preview";
+/// Finished files up to this size are copied to play them. Bigger ones, such as
+/// hours of WAV, get a preview instead, so the cache can't fill the drive.
+const MAX_COPY: u64 = 500_000_000;
 
 pub struct AppState {
     pub tools: Tools,
@@ -106,16 +109,48 @@ impl AppState {
         }
     }
 
+    /// A playable copy of one track of a video.
     pub fn preview(
         &self,
         path: &Path,
         stream_index: u32,
         on_seconds: impl FnMut(f64),
     ) -> Result<Preview> {
-        // Only the selected file needs a preview, so a new one replaces the last.
+        self.cached(path, &format!("track {stream_index}"), "mp3", |audio, cancel| {
+            build_preview(&self.tools, path, stream_index, audio, cancel, on_seconds)
+        })
+    }
+
+    /// A finished file, copied to where the page may play it. With `convert`, it's
+    /// a preview instead, for a format the page can't play.
+    pub fn result(
+        &self,
+        path: &Path,
+        convert: bool,
+        on_seconds: impl FnMut(f64),
+    ) -> Result<Preview> {
+        let too_big = fs::metadata(path).is_ok_and(|meta| meta.len() > MAX_COPY);
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some(ext) if !convert && !too_big => self.cached(path, "copy", ext, |audio, cancel| {
+                copy_for_playback(&self.tools, path, audio, cancel, on_seconds)
+            }),
+            // The only stream in a finished file is its audio.
+            _ => self.preview(path, 0, on_seconds),
+        }
+    }
+
+    /// Makes a file in the cache, or finds the one made earlier from the same source.
+    fn cached(
+        &self,
+        path: &Path,
+        kind: &str,
+        extension: &str,
+        make: impl FnOnce(&Path, &CancelToken) -> Result<Preview>,
+    ) -> Result<Preview> {
+        // Only one sound is open at a time, so a new one replaces the last.
         self.cancel(PREVIEW_JOB);
         let mut hasher = DefaultHasher::new();
-        (path, stream_index).hash(&mut hasher);
+        (path, kind).hash(&mut hasher);
         if let Ok(meta) = fs::metadata(path) {
             (meta.len(), meta.modified().ok()).hash(&mut hasher);
         }
@@ -128,9 +163,8 @@ impl AppState {
             log::warn!("could not create the preview cache: {err}");
         }
         // The job number keeps a replaced preview from sharing a file with its successor.
-        let audio = self.cache.join(format!("{key:016x}-{}.mp3", job.number));
-        let preview =
-            build_preview(&self.tools, path, stream_index, &audio, job.token(), on_seconds)?;
+        let audio = self.cache.join(format!("{key:016x}-{}.{extension}", job.number));
+        let preview = make(&audio, job.token())?;
         lock(&self.previews).insert(key, preview.clone());
         Ok(preview)
     }

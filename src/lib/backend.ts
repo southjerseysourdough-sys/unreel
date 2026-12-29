@@ -55,6 +55,8 @@ export type Extracted = {
   warning: string | null;
 };
 export type Preview = { audio: string; peaks: number[]; duration: number };
+/** What became of a video that was asked to go. */
+export type Outcome = "deleted" | "erased" | "kept" | "noBin" | "missing" | "audioMissing";
 export type Failure = { code: string; message: string };
 
 export function toFailure(err: unknown): Failure {
@@ -84,5 +86,7 @@ export const backend = {
   result: (path: string, convert: boolean, onSeconds: (s: number) => void) =>
     invoke<Preview>("result", { path, convert, onSeconds: channel(onSeconds) }),
   showInFolder: (path: string) => invoke<void>("show_in_folder", { path }),
+  discardVideos: (videos: { video: string; audio: string[] }[]) =>
+    invoke<Outcome[]>("discard_videos", { videos }),
   audioUrl: (path: string) => convertFileSrc(path),
 };

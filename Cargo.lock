@@ -3838,9 +3838,10 @@ checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unreel"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "log",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
@@ -3853,11 +3854,13 @@ dependencies = [
  "tauri-plugin-window-state",
  "tracing",
  "unreel-core",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
 name = "unreel-core"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "ffmpeg-sidecar",
  "serde",

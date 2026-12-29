@@ -9,10 +9,11 @@ import {
   type Failure,
   type MediaInfo,
   type Progress,
+  type Outcome,
   toFailure,
   type Trim,
 } from "./backend.ts";
-import { folderName, plural } from "./display.ts";
+import { BIN, folderName, plural } from "./display.ts";
 import { destination, outputFormat, useSettings } from "./settings.ts";
 
 export type Phase =
@@ -27,6 +28,9 @@ export type Phase =
 
 /** How the film strip in a row gives way to the waveform. */
 export type Reveal = "strip" | "peel" | "fade" | "shown";
+
+/** What happens to the video itself. It's asked once its audio is out. */
+export type Original = "kept" | "asking" | "deleting" | "deleted";
 
 /** A finished file, and where in the video it starts. */
 export type Output = Extracted & { start: number };
@@ -46,6 +50,7 @@ export type Item = {
   outputs: Output[];
   peaks: number[] | null;
   reveal: Reveal;
+  original: Original;
 };
 
 type QueueState = {
@@ -66,8 +71,11 @@ function update(id: string, change: Partial<Item>) {
 }
 
 export const isBusy = (item: Item) => item.phase === "queued" || item.phase === "working";
+/** False once the video is deleted, or on its way. Its audio can still be played. */
+export const hasVideo = (item: Item) =>
+  item.original !== "deleting" && item.original !== "deleted";
 export const canExtract = (item: Item) =>
-  item.info !== null && item.info.tracks.length > 0 && !isBusy(item);
+  item.info !== null && item.info.tracks.length > 0 && !isBusy(item) && hasVideo(item);
 
 export function chosenTracks(item: Item): AudioTrack[] {
   const tracks = item.info?.tracks ?? [];
@@ -89,7 +97,10 @@ export async function addPaths(paths: string[]) {
     toast.error(toFailure(err).message);
     return;
   }
-  const known = new Set(get().items.map((item) => item.path));
+  const known = new Set(
+    // A deleted video that was put back can be added again.
+    get().items.filter((item) => item.original !== "deleted").map((item) => item.path),
+  );
   const fresh = [...new Set(found.videos)].filter((path) => !known.has(path));
   if (fresh.length === 0) {
     toast.info(
@@ -117,6 +128,7 @@ export async function addPaths(paths: string[]) {
       outputs: [],
       peaks: null,
       reveal: "strip",
+      original: "kept",
     }),
   );
   set((s) => ({
@@ -274,7 +286,7 @@ async function work(id: string) {
     else update(id, { phase: "failed", failure, outputs, progress: null });
     return;
   }
-  update(id, { phase: "done", outputs, progress: 1 });
+  update(id, { phase: "done", outputs, progress: 1, original: "asking" });
   void revealWaveform(id, outputs[0]);
 }
 
@@ -335,6 +347,72 @@ export async function showInFolder(path: string) {
     await backend.showInFolder(path);
   } catch (err) {
     toast.error(toFailure(err).message);
+  }
+}
+
+/* The original videos */
+
+export const isAsking = (item: Item) => item.phase === "done" && item.original === "asking";
+/** Audio that came out short may be missing something, so its video needs a closer look. */
+export const cameOutWell = (item: Item) => item.outputs.every((output) => !output.warning);
+
+export function keepVideos(ids: string[]) {
+  for (const id of ids) update(id, { original: "kept" });
+}
+
+const NOT_DELETED: Record<Exclude<Outcome, "deleted" | "erased">, string> = {
+  kept: "It's still there. Another app may have it open.",
+  noBin: `The ${BIN} can't take it, so the video was kept.`,
+  missing: "It can't be found. It may have been moved or renamed.",
+  audioMissing: "Its audio file can't be found, so the video was kept.",
+};
+
+/** Moves videos to the Recycle Bin or Trash. The ones that can't go are left as they were. */
+export async function deleteVideos(ids: string[]) {
+  const items = ids
+    .map(find)
+    .filter((item) => item !== undefined)
+    .filter((item) => item.phase === "done" && hasVideo(item));
+  if (items.length === 0) return;
+  for (const item of items) update(item.id, { original: "deleting" });
+  let outcomes: Outcome[];
+  try {
+    outcomes = await backend.discardVideos(
+      items.map((item) => ({ video: item.path, audio: item.outputs.map((o) => o.path) })),
+    );
+  } catch (err) {
+    for (const item of items) update(item.id, { original: item.original });
+    toast.error(toFailure(err).message);
+    return;
+  }
+  let erased = 0;
+  const left: { item: Item; why: string }[] = [];
+  for (const [i, item] of items.entries()) {
+    const outcome = outcomes[i] ?? "kept";
+    if (outcome === "erased") erased++;
+    if (outcome === "deleted" || outcome === "erased") {
+      update(item.id, { original: "deleted" });
+    } else {
+      update(item.id, { original: item.original });
+      left.push({ item, why: NOT_DELETED[outcome] });
+    }
+  }
+  const gone = items.length - left.length;
+  const [first] = left;
+  if (first) {
+    toast.error(
+      left.length === 1
+        ? `${first.item.name} wasn't deleted. ${first.why}`
+        : `${plural(left.length, "video")} weren't deleted. ${
+            left.every(({ why }) => why === first.why) ? "" : "For the first one: "
+          }${first.why}`,
+    );
+  } else if (erased > 0) {
+    toast.warning(`${plural(erased, "video")} deleted, but not to the ${BIN}.`);
+  } else {
+    toast.success(
+      `${gone === 1 ? items[0]?.name : plural(gone, "video")} moved to the ${BIN}.`,
+    );
   }
 }
 

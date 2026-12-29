@@ -8,6 +8,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, async_runtime};
 use unreel_core::{Error, ExtractRequest, Extracted, MediaInfo, Preview, Progress};
 
+use crate::recycle::{self, Outcome, Unwanted};
 use crate::state::AppState;
 
 /// An error in a form the interface can both show and branch on.
@@ -157,4 +158,17 @@ pub async fn show_in_folder(path: PathBuf) -> Reply<()> {
         .await
         .map_err(Failure::internal)?
         .map_err(Failure::internal)
+}
+
+/// Moves videos to the Recycle Bin or Trash, once their audio is known to be saved.
+/// Says what became of each, in the same order.
+#[tauri::command]
+pub async fn discard_videos(app: AppHandle, videos: Vec<Unwanted>) -> Reply<Vec<Outcome>> {
+    blocking(app, move |state| {
+        for unwanted in &videos {
+            state.let_go(&unwanted.video);
+        }
+        Ok(recycle::discard(&videos, recycle::move_to_bin))
+    })
+    .await
 }

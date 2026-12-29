@@ -18,7 +18,16 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { backend, type Preview, toFailure, type Trim } from "@/lib/backend";
 import { folderName, formatTime, parseTime } from "@/lib/display";
-import { chosenTracks, isBusy, type Item, type Output, setTrim, useQueue } from "@/lib/queue";
+import {
+  chosenTracks,
+  hasVideo,
+  isBusy,
+  type Item,
+  type Output,
+  select,
+  setTrim,
+  useQueue,
+} from "@/lib/queue";
 import { toggleMute, useSettings } from "@/lib/settings";
 import { IconButton } from "./IconButton";
 
@@ -37,6 +46,8 @@ export const player: {
     toggleLoop: () => void;
     toggleMute: () => void;
     place: () => Place;
+    /** Set when it's a finished file, not the video. */
+    isResult: boolean;
   } | null;
 } = { current: null };
 
@@ -45,10 +56,17 @@ type Hearing = "source" | "result";
 type Place = { id: string; seconds: number; playing: boolean };
 
 /** Kept while moving through the list, and forgotten when the app closes. */
-const usePlayback = create<{ loop: boolean; hearing: Hearing; resume: Place | null }>()(() => ({
+export const usePlayback = create<{
+  loop: boolean;
+  hearing: Hearing;
+  resume: Place | null;
+  /** The video in the list whose finished file is playing. */
+  playing: string | null;
+}>()(() => ({
   loop: false,
   hearing: "source",
   resume: null,
+  playing: null,
 }));
 const toggleLoop = () => usePlayback.setState((s) => ({ loop: !s.loop }));
 
@@ -56,6 +74,23 @@ const toggleLoop = () => usePlayback.setState((s) => ({ loop: !s.loop }));
 function hear(hearing: Hearing) {
   if (hearing === usePlayback.getState().hearing) return;
   usePlayback.setState((s) => ({ hearing, resume: player.current?.place() ?? s.resume }));
+}
+
+/** Plays a finished file from the list, or pauses it if it's the one playing. */
+export function playResult(item: Item) {
+  const [first] = item.outputs;
+  if (!first) return;
+  const open = player.current;
+  if (open?.isResult && open.place().id === item.id) {
+    open.toggle();
+    return;
+  }
+  // It starts once the player has opened it.
+  usePlayback.setState({
+    hearing: "result",
+    resume: { id: item.id, seconds: first.start, playing: true },
+  });
+  select(item.id);
 }
 
 function trimOf(start: number, end: number, duration: number): Trim | null {
@@ -464,11 +499,19 @@ function Waveform({
       }),
       markStart: () => mark(wavesurfer.getCurrentTime(), end),
       markEnd: () => mark(start, wavesurfer.getCurrentTime()),
+      isResult: !isSource,
     };
     return () => {
       player.current = null;
     };
   }, [wavesurfer, isReady, isSource, toggle, locked, id, duration, start, end, offset]);
+
+  // The row in the list shows that it's playing.
+  useEffect(() => {
+    if (!isPlaying || isSource) return;
+    usePlayback.setState({ playing: id });
+    return () => usePlayback.setState({ playing: null });
+  }, [isPlaying, isSource, id]);
 
   // Picks up where the other side left off.
   useEffect(() => {
@@ -675,8 +718,9 @@ export function Dock() {
     const track = chosenTracks(item)[0];
     const outputs = item.phase === "done" ? item.outputs : [];
     const output = outputs.find((o) => o.path === picked) ?? outputs[0];
-    const switcher = output ? <HearingSwitch /> : null;
-    if (output && hearing === "result") {
+    // Without its video, there is only the finished file to hear.
+    const switcher = output && hasVideo(item) ? <HearingSwitch /> : null;
+    if (output && (hearing === "result" || !hasVideo(item))) {
       body = (
         <Loader
           hearing={switcher}

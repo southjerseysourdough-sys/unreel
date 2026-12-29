@@ -1,14 +1,17 @@
 import {
+  Check,
   FolderOpen,
   ListX,
+  Pause,
   Play,
   RotateCcw,
+  Trash2,
   TriangleAlert,
   VolumeX,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { memo, useMemo, useState } from "react";
+import { memo, type MouseEvent, useMemo, useState } from "react";
 import { FilmPeel } from "@/components/FilmPeel";
 import StatusMark, { type StatusMarkStatus } from "@/components/StatusMark";
 import { BorderBeam } from "@/components/ui/border-beam";
@@ -21,15 +24,19 @@ import {
 } from "@/components/ui/context-menu";
 import { HaloProgress } from "@/components/ui/halo-progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatSize, formatTime, plural, trackDetails } from "@/lib/display";
+import { BIN, formatSize, formatTime, plural, trackDetails } from "@/lib/display";
 import { filmStrip } from "@/lib/film-art";
 import {
   cancelItem,
   canExtract,
   chosenTracks,
+  deleteVideos,
   extractItems,
+  hasVideo,
+  isAsking,
   isBusy,
   type Item,
+  keepVideos,
   type Phase,
   peelFinished,
   removeItems,
@@ -38,6 +45,7 @@ import {
   showInFolder,
 } from "@/lib/queue";
 import { cn } from "@/lib/utils";
+import { playResult, usePlayback } from "./Dock";
 import { IconButton } from "./IconButton";
 import { quick } from "./motion";
 
@@ -135,6 +143,52 @@ function Strip({ item, width }: { item: Item; width: number }) {
   );
 }
 
+/** Shows that clicking plays the audio. The row's own button does the work. */
+function PlayBadge({ playing }: { playing: boolean }) {
+  const Icon = playing ? Pause : Play;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "absolute inset-0 grid place-items-center transition-opacity",
+        playing ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+      )}
+    >
+      <span className="grid size-8 place-items-center rounded-full border bg-popover text-foreground">
+        <Icon className="size-3.5 fill-current" />
+      </span>
+    </span>
+  );
+}
+
+/** Keep the video or not, asked in its row once the audio is out. */
+function OriginalChoice({ item }: { item: Item }) {
+  const answer = (act: (ids: string[]) => unknown) => (event: MouseEvent<HTMLElement>) => {
+    // The buttons are about to go, so the keyboard needs somewhere to be.
+    if (event.detail === 0) {
+      event.currentTarget.closest("li")?.querySelector<HTMLElement>("[data-row]")?.focus();
+    }
+    void act([item.id]);
+  };
+  // Words when there is room for them, and icons when there isn't.
+  return (
+    <div className="relative flex shrink-0 gap-1">
+      <IconButton label="Keep video" onClick={answer(keepVideos)} size="sm" variant="secondary">
+        <Check className="@min-[740px]:hidden" />
+        <span className="hidden @min-[740px]:inline">Keep video</span>
+      </IconButton>
+      <IconButton
+        label={`Delete video (moves it to the ${BIN})`}
+        onClick={answer(deleteVideos)}
+        size="sm"
+      >
+        <Trash2 className="@min-[740px]:hidden" />
+        <span className="hidden @min-[740px]:inline">Delete video</span>
+      </IconButton>
+    </div>
+  );
+}
+
 function Dots({ parts }: { parts: (string | null)[] }) {
   return (
     <span className="flex min-w-0 gap-x-3 truncate font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -145,7 +199,7 @@ function Dots({ parts }: { parts: (string | null)[] }) {
   );
 }
 
-function Details({ item }: { item: Item }) {
+function Details({ item, playing }: { item: Item; playing: boolean }) {
   const { info, phase, outputs } = item;
   if (phase === "probing") {
     return (
@@ -197,8 +251,25 @@ function Details({ item }: { item: Item }) {
         </span>
       );
     }
+    const Icon = playing ? Pause : Play;
     return (
-      <Dots parts={[outputs.length > 1 ? plural(outputs.length, "file") : name, size]} />
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Icon
+          aria-hidden
+          className={cn(
+            "size-2.5 shrink-0 fill-current",
+            playing ? "text-primary" : "text-muted-foreground",
+          )}
+        />
+        <Dots
+          parts={[
+            outputs.length > 1 ? plural(outputs.length, "file") : name,
+            size,
+            item.original === "deleting" ? "Deleting video" : null,
+            item.original === "deleted" ? "Video deleted" : null,
+          ]}
+        />
+      </span>
     );
   }
   if (!info) return null;
@@ -228,6 +299,8 @@ export const Row = memo(function Row({
   stripWidth: number;
 }) {
   const first = item.outputs[0];
+  const playable = item.phase === "done" && first !== undefined;
+  const playing = usePlayback((s) => s.playing === item.id) && playable;
   const retryable = item.phase === "failed" || item.phase === "cancelled";
   return (
     <motion.li
@@ -249,10 +322,16 @@ export const Row = memo(function Row({
           {/* The whole row selects, while its other buttons stay separate and reachable. */}
           <button
             aria-current={selected || undefined}
-            aria-label={item.name}
+            aria-label={
+              playable ? `${playing ? "Pause" : "Play"} the audio from ${item.name}` : item.name
+            }
             className="absolute inset-0 rounded-[inherit] focus-mark focus-visible:ring-offset-0"
             data-row={item.id}
-            onClick={() => select(item.id)}
+            onClick={(event) => {
+              if (!playable) select(item.id);
+              // The second half of a double click would pause it again.
+              else if (event.detail < 2) playResult(item);
+            }}
             onFocus={() => select(item.id)}
             type="button"
           />
@@ -270,8 +349,9 @@ export const Row = memo(function Row({
             <div className="truncate font-medium" title={item.path}>
               {item.name}
             </div>
-            <Details item={item} />
+            <Details item={item} playing={playing} />
           </div>
+          {isAsking(item) ? <OriginalChoice item={item} /> : null}
           <div className="relative flex w-[60px] shrink-0 justify-end gap-0.5">
             {item.phase === "done" && first ? (
               <IconButton label="Open folder" onClick={() => showInFolder(first.path)}>
@@ -299,6 +379,7 @@ export const Row = memo(function Row({
           </div>
           <div className="pointer-events-none relative">
             <Strip item={item} width={stripWidth} />
+            {playable && item.reveal !== "peel" ? <PlayBadge playing={playing} /> : null}
           </div>
           {item.phase === "working" ? <BorderBeam duration={5} size={90} /> : null}
         </ContextMenuTrigger>
@@ -320,9 +401,14 @@ export const Row = memo(function Row({
               <FolderOpen /> Open folder
             </ContextMenuItem>
           ) : null}
-          <ContextMenuItem onClick={() => showInFolder(item.path)}>
+          <ContextMenuItem disabled={!hasVideo(item)} onClick={() => showInFolder(item.path)}>
             <FolderOpen /> Show the video
           </ContextMenuItem>
+          {playable ? (
+            <ContextMenuItem disabled={!hasVideo(item)} onClick={() => void deleteVideos([item.id])}>
+              <Trash2 /> Delete the video
+            </ContextMenuItem>
+          ) : null}
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => removeItems([item.id])}>
             <ListX /> Remove from list

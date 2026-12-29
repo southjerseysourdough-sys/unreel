@@ -2,23 +2,82 @@
 
 **Pull the audio out of any video.**
 
-A desktop app for Windows and macOS that extracts audio from video files on your
-own computer. Everything runs locally: no accounts, no telemetry, no uploads.
+A desktop app that extracts audio from video files on your own computer.
+Everything runs locally: no accounts, no telemetry, no uploads.
 
-> **Status: in development.** There is no release to download yet.
+![Unreel with a list of finished videos](docs/unreel.png)
 
-Built with Tauri 2, Rust, React and a bundled FFmpeg.
+## What it does
+
+- Takes MP4, MOV, MKV, WebM, AVI, M4V, WMV, FLV, MPG and TS files, by drag and drop, file picker or folder.
+- **Original** copies the audio exactly as it is, with no quality lost. You can also save WAV, FLAC, MP3 or M4A.
+- Picks one audio track, or saves them all.
+- Trims on the waveform or by typing times.
+- Evens out loudness in two passes, to −16 LUFS.
+- Works through a list with several files at once, and lets you cancel or retry any of them.
+- Never changes your videos, and never overwrites a file. It adds a number to the name instead.
+
+### Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+O, Ctrl+Shift+O | Add videos, add a folder |
+| Ctrl+Enter | Extract everything that's ready |
+| Up, Down, Home, End | Move through the list |
+| Delete | Remove the video from the list |
+| Space | Play or pause |
+| I, O | Start or end the trim at the playhead |
+
+On macOS, use ⌘ in place of Ctrl.
+
+## Status
+
+| System | State |
+| --- | --- |
+| Windows 11, x64 | Built and tested |
+| macOS 13 or newer | **Not built or tested yet** |
+
+The code is written to run on macOS too. These steps remain, and need a Mac:
+
+1. Run `scripts/build-ffmpeg-macos.sh`, which is untested, to build FFmpeg.
+2. Run the tests, then `npm run tauri build`, and check the window, drag and drop, and playback.
+3. Check that FFmpeg stops if Unreel crashes. On Windows a job object guarantees it. macOS has no equivalent, so only a normal quit is covered.
+4. Sign and notarize the app with an Apple Developer account.
+
+The Windows installer isn't code signed, so SmartScreen may warn about it.
+
+### Known limits
+
+- A trim in Original lands on the nearest audio packet, usually within 0.03 seconds.
+- If the computer loses power or Unreel is ended by force, a hidden `.unreel-…` file can stay in the output folder. It is safe to delete.
+- The waveform of a very long video takes a while to draw. You can extract without waiting for it.
 
 ## Build from source
 
 You need Node 22 or newer, Rust 1.94 or newer, and the
-[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```sh
 npm install
 npm run ffmpeg      # fetches the pinned, checksum-verified FFmpeg build (Windows x64)
-npm run tauri dev
+npm run tauri dev   # run it
+npm run tauri build # make the installer
 ```
+
+Checks:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+npm test
+npm run build
+```
+
+`npm run licenses` updates the in-app license list after a dependency changes.
+
+The extraction code is its own library in [`crates/unreel-core`](crates/unreel-core),
+the Tauri shell is in [`src-tauri`](src-tauri), and the interface is in [`src`](src).
 
 ## Disclaimer
 
@@ -32,7 +91,7 @@ extract audio from videos you own or have the right to use. Unreel is provided
 Unreel's own code is [MIT](LICENSE).
 
 Some files come from other projects and keep their own terms. In particular,
-`StatusMark.tsx` and `StickerPeel.tsx` in `src/components` come from React Bits,
+`StatusMark.tsx` and `FilmPeel.tsx` in `src/components` come from React Bits,
 which is MIT **plus the Commons Clause**: you may use them inside an app, but you
 may not sell or redistribute the components on their own or as a ported version.
 If you fork Unreel, that restriction still applies to those two files.

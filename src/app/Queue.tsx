@@ -82,7 +82,7 @@ export function Queue({ dragging }: { dragging: boolean }) {
         {dragging ? (
           <motion.div
             animate={{ opacity: 1 }}
-            className="absolute inset-0 z-20 bg-background/85 p-3"
+            className="absolute inset-0 z-20 bg-background p-3"
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
             transition={quick}

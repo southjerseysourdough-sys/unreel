@@ -142,7 +142,7 @@
 }
 .wave ::part(region) {
   /* Everything outside the trim goes dark. */
-  box-shadow: 0 0 0 100000px color-mix(in oklch, var(--card) 78%, transparent);
+  box-shadow: 0 0 0 100000px rgb(16 18 20 / 0.78);
 }
 .wave ::part(region-handle) {
   width: 8px !important;

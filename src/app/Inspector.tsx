@@ -62,10 +62,10 @@ function Pick<T extends string | number | null>({
         onValueChange={(next) => onChange(next as T)}
         value={value}
       >
-        <SelectTrigger aria-labelledby={id} className="w-full min-w-0">
+        <SelectTrigger aria-labelledby={id} className="w-full min-w-0 data-placeholder:text-foreground">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
+        <SelectContent align="end" alignItemWithTrigger={false} className="w-max max-w-96 min-w-(--anchor-width)">
           {choices.map((choice) => (
             <SelectItem key={String(choice.value)} value={choice.value}>
               <span className="flex flex-col">
@@ -109,8 +109,7 @@ function FileSection({ item }: { item: Item }) {
   const tracks = chosenTracks(item);
   const only = tracks.length === 1 ? tracks[0] : undefined;
   const facts: [string, string[]][] = [
-    ["Length", [formatTime(info.duration, 0)]],
-    ["Size", [formatSize(info.sizeBytes)]],
+    ["File", [formatTime(info.duration, 0), formatSize(info.sizeBytes)]],
     ...(only ? ([["Audio", trackDetails(only)]] as [string, string[]][]) : []),
   ];
   return (

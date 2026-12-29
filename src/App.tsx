@@ -189,7 +189,7 @@ export default function App() {
         </div>
         <About onOpenChange={setAbout} open={about} />
         <QuitPrompt />
-        <Toaster position="bottom-left" />
+        <Toaster offset={{ top: 58 }} position="top-center" />
       </TooltipProvider>
     </MotionConfig>
   );

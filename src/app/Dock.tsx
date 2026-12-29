@@ -99,7 +99,7 @@ function TimeField({
       />
       {problem ? (
         <span
-          className="absolute bottom-full left-0 z-10 mb-1 rounded-sm border bg-popover px-2 py-1 text-xs whitespace-nowrap text-destructive"
+          className="absolute top-full left-0 z-20 mt-1 rounded-sm border bg-popover px-2 py-1 text-xs whitespace-nowrap text-destructive"
           id={`${id}-problem`}
           role="alert"
         >

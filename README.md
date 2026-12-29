@@ -7,6 +7,13 @@ Everything runs locally: no accounts, no telemetry, no uploads.
 
 ![Unreel with a list of finished videos](docs/unreel.png)
 
+## Download
+
+[**Get Unreel for Windows**](https://github.com/southjerseysourdough-sys/unreel/releases/latest) (Windows 11, 64-bit)
+
+The installer isn't code signed yet, so Windows SmartScreen may warn about it.
+There is no macOS version yet.
+
 ## What it does
 
 - Takes MP4, MOV, MKV, WebM, AVI, M4V, WMV, FLV, MPG and TS files, by drag and drop, file picker or folder.
@@ -43,8 +50,6 @@ The code is written to run on macOS too. These steps remain, and need a Mac:
 2. Run the tests, then `npm run tauri build`, and check the window, drag and drop, and playback.
 3. Check that FFmpeg stops if Unreel crashes. On Windows a job object guarantees it. macOS has no equivalent, so only a normal quit is covered.
 4. Sign and notarize the app with an Apple Developer account.
-
-The Windows installer isn't code signed, so SmartScreen may warn about it.
 
 ### Known limits
 

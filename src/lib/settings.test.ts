@@ -34,7 +34,7 @@ const V1 = {
   folder: "C:\\Music",
   jobs: 4,
 };
-const NEW = { soften: false, volume: 100, muted: false };
+const NEW = { soften: false, volume: 100, muted: false, theme: "steel" } as const;
 
 beforeEach(() => open({}));
 
@@ -49,16 +49,17 @@ test("version 1.0 with nothing saved yet still opens", async () => {
   assert.equal(current().volume, 100);
 });
 
-test("the volume, mute and fade settings survive a restart", async () => {
-  useSettings.getState().change({ volume: 35, muted: true, soften: true });
+test("the volume, mute, fade and theme settings survive a restart", async () => {
+  useSettings.getState().change({ volume: 35, muted: true, soften: true, theme: "crust" });
   const file = saved;
   useSettings.setState(NEW);
   await open(file);
-  assert.deepEqual([current().volume, current().muted, current().soften], [35, true, true]);
+  const { volume, muted, soften, theme } = current();
+  assert.deepEqual([volume, muted, soften, theme], [35, true, true, "crust"]);
 });
 
 test("values that make no sense are replaced", async () => {
-  await open({ settings: { ...V1, volume: 400, muted: "yes", soften: 1 } });
+  await open({ settings: { ...V1, volume: 400, muted: "yes", soften: 1, theme: "beige" } });
   assert.deepEqual(current(), { ...V1, ...NEW });
 });
 

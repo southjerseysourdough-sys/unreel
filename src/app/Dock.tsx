@@ -115,8 +115,10 @@ function canPlay(path: string) {
 }
 
 /** A canvas can't read CSS variables, so the theme's colours are looked up here. */
-function token(name: string) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function waveColors() {
+  const style = getComputedStyle(document.documentElement);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  return { waveColor: token("--wave"), progressColor: token("--primary") };
 }
 
 const TIMELINE = 18;
@@ -197,7 +199,7 @@ function TimeField({
 function Bar({ children }: { children: ReactNode }) {
   return (
     <div
-      className="gunmetal @container h-12 shrink-0 border-b px-4"
+      className="plate @container h-12 shrink-0 border-b px-4"
       onClick={(event) => {
         // After a click with the mouse, Space should play, not press the same button again.
         const button = (event.target as HTMLElement).closest<HTMLElement>("button:not([role])");
@@ -322,6 +324,9 @@ function Waveform({
   const original = useSettings((s) => s.kind === "original");
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
+  const theme = useSettings((s) => s.theme);
+  // New options would open the file again and stop it, so these never change.
+  const [firstColors] = useState(waveColors);
   const loop = usePlayback((s) => s.loop);
   const { duration } = preview;
   const locked = isBusy(item);
@@ -335,13 +340,13 @@ function Waveform({
         secondaryLabelOpacity: 0.6,
         insertPosition: "beforebegin",
         formatTimeCallback: smallTime,
-        style: { fontFamily: "JetBrains Mono Variable", fontSize: "10px", color: token("--muted-foreground") },
+        style: { fontFamily: "JetBrains Mono Variable", fontSize: "10px", color: "var(--muted-foreground)" },
       }),
       Hover.create({
-        lineColor: token("--foreground"),
+        lineColor: "var(--foreground)",
         lineWidth: 1,
-        labelColor: token("--foreground"),
-        labelBackground: token("--popover"),
+        labelColor: "var(--foreground)",
+        labelBackground: "var(--popover)",
         labelSize: 11,
         formatTimeCallback: (seconds) => formatTime(seconds, 2),
       }),
@@ -356,9 +361,8 @@ function Waveform({
     duration,
     height: 100,
     normalize: true,
-    waveColor: token("--wave"),
-    progressColor: token("--primary"),
-    cursorColor: token("--foreground"),
+    ...firstColors,
+    cursorColor: "var(--foreground)",
     cursorWidth: 1,
     barWidth: 2,
     barGap: 1,
@@ -366,6 +370,11 @@ function Waveform({
     dragToSeek: false,
     plugins,
   });
+
+  // Another theme repaints the waveform while it plays on.
+  useEffect(() => {
+    wavesurfer?.setOptions(waveColors());
+  }, [wavesurfer, theme]);
 
   // The waveform fills what the timeline and any scrollbar leave free.
   useEffect(() => {

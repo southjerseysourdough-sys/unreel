@@ -1,12 +1,12 @@
 /** The reel-to-wave mark. The full icon is assets/icon.svg. */
 export function Logo({ className }: { className?: string }) {
   return (
-    <svg aria-hidden="true" className={className} viewBox="164 200 660 624" fill="url(#steel)">
-      <linearGradient id="steel" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="212" y2="812">
-        <stop offset="0" stopColor="#ffffff" />
-        <stop offset="0.48" stopColor="#c4cad0" />
-        <stop offset="0.54" stopColor="#8f979f" />
-        <stop offset="1" stopColor="#dde1e5" />
+    <svg aria-hidden="true" className={className} viewBox="164 200 660 624" fill="url(#shine)">
+      <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="212" y2="812">
+        <stop offset="0" stopColor="var(--shine-1)" />
+        <stop offset="0.48" stopColor="var(--shine-2)" />
+        <stop offset="0.54" stopColor="var(--shine-3)" />
+        <stop offset="1" stopColor="var(--shine-4)" />
       </linearGradient>
       <mask id="reel">
         <rect width="1024" height="1024" fill="#fff" />

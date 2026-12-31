@@ -1,5 +1,6 @@
 // Typed calls to the Rust side. Shapes match crates/unreel-core.
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type AudioTrack = {
   streamIndex: number;
@@ -88,5 +89,9 @@ export const backend = {
   showInFolder: (path: string) => invoke<void>("show_in_folder", { path }),
   discardVideos: (videos: { video: string; audio: string[] }[]) =>
     invoke<Outcome[]>("discard_videos", { videos }),
+  dressWindow: async (dark: boolean, background: string) => {
+    await getCurrentWindow().setTheme(dark ? "dark" : "light");
+    await getCurrentWindow().setBackgroundColor(background as `#${string}`);
+  },
   audioUrl: (path: string) => convertFileSrc(path),
 };

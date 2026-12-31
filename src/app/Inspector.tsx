@@ -322,7 +322,7 @@ export function Inspector() {
         {ready > 0 ? (
           <Button className="h-10 w-full text-sm font-semibold" onClick={extractReady}>
             {busy ? `Add ${plural(ready, "video")} to the run` : `Extract ${plural(ready, "video")}`}
-            <kbd className="font-mono text-[10px] font-medium opacity-65">{MOD}Enter</kbd>
+            <kbd className="font-mono text-[10px] font-medium opacity-85">{MOD}Enter</kbd>
           </Button>
         ) : (
           <Button

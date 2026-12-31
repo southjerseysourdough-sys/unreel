@@ -4,8 +4,9 @@
 @import "@fontsource-variable/big-shoulders/index.css";
 @import "@fontsource-variable/instrument-sans/index.css";
 @import "@fontsource-variable/jetbrains-mono/index.css";
+@import "./themes.css";
 
-/* Unreel is always dark, so `dark:` styles always apply. */
+/* src/lib/themes.ts puts `dark` on the page for the dark themes. */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -48,33 +49,9 @@
 }
 
 :root {
-  color-scheme: dark;
   --speed: 160ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --radius: 4px;
-
-  --background: #08090a;
-  --card: #101214;
-  --popover: #191c1f;
-  --muted: #1e2124;
-  --secondary: #23272b;
-  --accent: #23272b;
-  --border: #2b3035;
-  /* Edges of controls need 3:1 against the panels behind them. */
-  --input: #6d757e;
-
-  --foreground: #e9ecef;
-  --card-foreground: var(--foreground);
-  --popover-foreground: var(--foreground);
-  --secondary-foreground: var(--foreground);
-  --accent-foreground: var(--foreground);
-  --muted-foreground: #9ea5ad;
-
-  --primary: #d3d8dd;
-  --primary-foreground: #0b0c0e;
-  --ring: #f1f4f6;
-  --destructive: #ff7a70;
-  --wave: #666e77;
 }
 
 @layer base {
@@ -103,25 +80,29 @@
   @apply outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
 }
 
-/* Brushed steel, for the main action and the parts you grab. */
-@utility metal {
-  background-color: #c3c9cf;
-  background-image:
-    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px),
-    linear-gradient(180deg, #eef1f3 0%, #c9ced4 46%, #aeb5bc 54%, #d2d7dc 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.75),
-    inset 0 -1px 0 rgb(0 0 0 / 0.3);
+/* Bars, what you press, what you grab, and big words. Each theme says what they're made of. */
+@utility plate {
+  background-image: var(--plate);
 }
 
-/* Dark gunmetal, for the bars that hold controls. */
-@utility gunmetal {
-  background-image: linear-gradient(180deg, #25292d 0%, #16181b 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+@utility metal {
+  background-image: var(--metal);
+  box-shadow: var(--metal-edge);
+}
+
+@utility metal-knob {
+  background-image: var(--knob);
+  box-shadow: var(--knob-edge);
 }
 
 @utility metal-text {
-  background-image: linear-gradient(180deg, #ffffff 0%, #c4cad0 48%, #8f979f 54%, #dde1e5 100%);
+  background-image: linear-gradient(
+    to bottom,
+    var(--shine-1) 0%,
+    var(--shine-2) 48%,
+    var(--shine-3) 54%,
+    var(--shine-4) 100%
+  );
   background-clip: text;
   color: transparent;
 }
@@ -141,12 +122,12 @@
   overflow: hidden;
 }
 .wave ::part(region) {
-  /* Everything outside the trim goes dark. */
-  box-shadow: 0 0 0 100000px rgb(16 18 20 / 0.78);
+  /* Everything outside the trim fades into the panel. */
+  box-shadow: 0 0 0 100000px color-mix(in srgb, var(--card) 78%, transparent);
 }
 .wave ::part(region-handle) {
   width: 8px !important;
-  background: linear-gradient(90deg, #8b939b, #f2f4f6 45%, #9aa2aa);
+  background: var(--handle);
   border: none !important;
   opacity: 0.92;
 }

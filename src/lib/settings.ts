@@ -1,9 +1,13 @@
-// Output choices and the volume, kept between launches.
+// Output choices, the volume and the theme, kept between launches.
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { create } from "zustand";
 import type { Destination, OutputFormat, WavDepth } from "./backend";
 
 export type FormatKind = OutputFormat["kind"];
+
+/** Their colors are in src/themes.css, and their names in themes.ts. */
+export const THEMES = ["steel", "oxblood", "midnight", "phosphor", "studio", "crust"] as const;
+export type Theme = (typeof THEMES)[number];
 
 export type Settings = {
   kind: FormatKind;
@@ -20,6 +24,7 @@ export type Settings = {
   /** For listening in the app, 0 to 100. It never changes the saved files. */
   volume: number;
   muted: boolean;
+  theme: Theme;
 };
 
 const DEFAULTS: Settings = {
@@ -35,6 +40,7 @@ const DEFAULTS: Settings = {
   soften: false,
   volume: 100,
   muted: false,
+  theme: "steel",
 };
 
 export const MAX_JOBS = 6;
@@ -64,6 +70,7 @@ function clean(saved: Partial<Settings>): Settings {
     soften: pick("soften", flag),
     volume: pick("volume", whole(0, 100)),
     muted: pick("muted", flag),
+    theme: pick("theme", oneOf(...THEMES)),
   };
 }
 

@@ -10,6 +10,7 @@ import { panel, quick } from "@/app/motion";
 import { pickFiles, pickFolder } from "@/app/picking";
 import { Queue } from "@/app/Queue";
 import { QuitPrompt } from "@/app/QuitPrompt";
+import { Themes } from "@/app/Themes";
 import { TopBar } from "@/app/TopBar";
 import { NoiseTexture } from "@/components/ui/noise-texture";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -161,13 +162,14 @@ function Workspace({ dragging }: { dragging: boolean }) {
 export default function App() {
   const empty = useQueue((s) => s.items.length === 0);
   const [about, setAbout] = useState(false);
+  const [themes, setThemes] = useState(false);
   const dragging = useIncomingFiles();
   useShortcuts();
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delay={400}>
         <div className="relative flex h-full flex-col">
-          <TopBar empty={empty} onAbout={() => setAbout(true)} />
+          <TopBar empty={empty} onAbout={() => setAbout(true)} onThemes={() => setThemes(true)} />
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <AnimatePresence initial={false}>
               {empty ? (
@@ -202,6 +204,7 @@ export default function App() {
           <NoiseTexture className="z-30" />
         </div>
         <About onOpenChange={setAbout} open={about} />
+        <Themes onOpenChange={setThemes} open={themes} />
         <QuitPrompt />
         <Toaster offset={{ top: 58 }} position="top-center" />
       </TooltipProvider>

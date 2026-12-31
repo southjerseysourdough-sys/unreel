@@ -1,4 +1,4 @@
-import { FilePlus, FolderPlus, Info, Square } from "lucide-react";
+import { FilePlus, FolderPlus, Info, Palette, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { HaloProgress } from "@/components/ui/halo-progress";
@@ -44,10 +44,18 @@ function Overall() {
   );
 }
 
-export function TopBar({ empty, onAbout }: { empty: boolean; onAbout: () => void }) {
+export function TopBar({
+  empty,
+  onAbout,
+  onThemes,
+}: {
+  empty: boolean;
+  onAbout: () => void;
+  onThemes: () => void;
+}) {
   return (
-    <header className="gunmetal relative z-10 flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
-      <NoiseTexture className="opacity-25" frequency="0.002 0.9" octaves={2} slope={0.5} />
+    <header className="plate relative z-10 flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
+      <NoiseTexture className="opacity-(--grain)" frequency="0.002 0.9" octaves={2} slope={0.5} />
       <Logo className="relative h-[22px]" />
       <h1 className="metal-text relative font-display text-[22px] leading-none font-extrabold tracking-wide uppercase">
         Unreel
@@ -64,6 +72,9 @@ export function TopBar({ empty, onAbout }: { empty: boolean; onAbout: () => void
             </IconButton>
           </>
         )}
+        <IconButton label="Theme" onClick={onThemes}>
+          <Palette />
+        </IconButton>
         <IconButton label="About and licenses" onClick={onAbout}>
           <Info />
         </IconButton>

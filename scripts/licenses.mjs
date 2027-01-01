@@ -66,7 +66,8 @@ const featured = [
   ["GNU GPL 3.0, which the LGPL refers to", "GPL 3.0", "licenses/gpl-3.0.txt"],
   ["React Bits (StatusMark, StickerPeel)", "MIT + Commons Clause", "licenses/react-bits.txt"],
   ["Cult UI (HaloDropzone, HaloProgress)", "MIT", "licenses/cult-ui.txt"],
-  ["Magic UI (BorderBeam, NoiseTexture)", "MIT", "licenses/magicui.txt"],
+  ["Magic UI (BorderBeam, Marquee, NoiseTexture)", "MIT", "licenses/magicui.txt"],
+  ["ElevenLabs UI (ScrollingWaveform)", "MIT", "licenses/elevenlabs-ui.txt"],
   ["shadcn/ui", "MIT", "licenses/shadcn-ui.txt"],
 ].map(([name, license, file]) => ({ name, license, text: read(file) }));
 

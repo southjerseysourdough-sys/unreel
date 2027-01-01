@@ -16,6 +16,8 @@ All of them share the tokens in [`src/index.css`](src/index.css): 2px and 4px co
 | StickerPeel, as FilmPeel | `src/components/FilmPeel.tsx` | [React Bits](https://reactbits.dev/r/StickerPeel-TS-TW.json) | MIT + Commons Clause | Kept the WebGL renderer, curl shader and soft shadow. Replaced hover, drag and springs with one timed 0.9 second peel. The curl keeps turning, so the film winds into a roll. Removed the glossy and holographic finishes. Gives its WebGL context back when it ends. |
 | BorderBeam | `src/components/ui/border-beam.tsx` | [Magic UI](https://magicui.design/r/border-beam) | MIT | Token colours and corner size. Only on rows being extracted. |
 | NoiseTexture | `src/components/ui/noise-texture.tsx` | [Magic UI](https://magicui.design/r/noise-texture) | MIT | Much fainter. Accepts two frequencies, which gives the top bar its brushed metal streaks. |
+| Marquee | `src/components/ui/marquee.tsx` | [Magic UI](https://magicui.design/r/marquee.json) | MIT | Left only, with no gap or padding. Runs the film in rows being extracted. |
+| ScrollingWaveform | `src/components/ui/scrolling-waveform.tsx` | [ElevenLabs UI](https://ui.elevenlabs.io/docs/components/waveform) | MIT | Only this one of its waveforms. Starts empty, so the sound comes out of the gate. Smoother swells, and no faded edges or data of its own. |
 
 ## Libraries used as they are
 
@@ -30,6 +32,7 @@ All of them share the tokens in [`src/index.css`](src/index.css): 2px and 4px co
 ## Made for Unreel
 
 - The film strip art (`src/lib/film-art.ts`) and the icon (`assets/icon.svg`).
+- The running film (`src/components/FilmRun.tsx`), which puts Marquee and ScrollingWaveform together.
 - The small waveform in each row, a single SVG path. wavesurfer.js draws the large
   one, but a full player in every row would be wasteful.
 

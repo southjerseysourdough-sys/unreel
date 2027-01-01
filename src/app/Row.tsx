@@ -10,9 +10,10 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, type MouseEvent, useMemo, useState } from "react";
 import { FilmPeel } from "@/components/FilmPeel";
+import { FilmRun } from "@/components/FilmRun";
 import StatusMark, { type StatusMarkStatus } from "@/components/StatusMark";
 import { BorderBeam } from "@/components/ui/border-beam";
 import {
@@ -89,9 +90,10 @@ function Waveform({ peaks }: { peaks: number[] }) {
   );
 }
 
-/** The picture side of a row: film until the audio is out, then its waveform. */
+/** The picture side of a row: film, which runs while the audio comes out, then its waveform. */
 function Strip({ item, width }: { item: Item; width: number }) {
   const [peeling, setPeeling] = useState(false);
+  const running = !useReducedMotion() && item.phase === "working";
   const art = useMemo(() => filmStrip(width, STRIP_HEIGHT, Number(item.id)), [width, item.id]);
   const box = "relative shrink-0";
   const size = { width, height: STRIP_HEIGHT };
@@ -108,7 +110,7 @@ function Strip({ item, width }: { item: Item; width: number }) {
     );
   }
   const uncovered = item.reveal === "shown" || item.reveal === "fade";
-  const stripHidden = uncovered || (item.reveal === "peel" && peeling);
+  const stripHidden = running || uncovered || (item.reveal === "peel" && peeling);
   return (
     <div className={box} style={size}>
       {item.peaks && item.reveal !== "strip" ? <Waveform peaks={item.peaks} /> : null}
@@ -128,6 +130,19 @@ function Strip({ item, width }: { item: Item; width: number }) {
         src={art}
         width={width}
       />
+      <AnimatePresence>
+        {running ? (
+          <motion.div
+            animate={{ opacity: 1 }}
+            className="absolute inset-0"
+            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
+            transition={quick}
+          >
+            <FilmRun height={STRIP_HEIGHT} seed={Number(item.id)} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       {item.reveal === "peel" ? (
         <FilmPeel
           image={art}

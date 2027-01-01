@@ -21,6 +21,7 @@ The libraries are DLLs next to the app, so you can replace them with your own bu
 | shadcn/ui | MIT | [licenses/shadcn-ui.txt](licenses/shadcn-ui.txt) |
 | Cult UI | MIT | [licenses/cult-ui.txt](licenses/cult-ui.txt) |
 | Magic UI | MIT | [licenses/magicui.txt](licenses/magicui.txt) |
+| ElevenLabs UI | MIT | [licenses/elevenlabs-ui.txt](licenses/elevenlabs-ui.txt) |
 | React Bits | MIT + Commons Clause | [licenses/react-bits.txt](licenses/react-bits.txt) |
 
 ## Fonts

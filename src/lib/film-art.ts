@@ -11,7 +11,14 @@ function vary(seed: number, n: number) {
   return x - Math.floor(x);
 }
 
-export function filmStrip(width: number, height: number, seed: number): string {
+/** Film whose ends meet, for running past without a seam. It repeats every `length`, where 84 holes
+    are as long as 19 frames. The picture is 4px longer, to lie under the next one. */
+export function filmLoop(height: number, seed: number) {
+  const length = HOLE * 84;
+  return { src: filmStrip(length + 4, height, seed, true), length };
+}
+
+export function filmStrip(width: number, height: number, seed: number, loop = false): string {
   const holes: string[] = [];
   for (let x = HOLE / 2 - 2.5; x < width; x += HOLE) {
     for (const y of [3.5, height - 7.5]) {
@@ -20,8 +27,8 @@ export function filmStrip(width: number, height: number, seed: number): string {
   }
   const top = 11;
   const tall = height - top * 2;
-  const count = Math.ceil(width / (FRAME + GAP)) + 1;
-  const offset = -vary(seed, 1) * FRAME;
+  const count = Math.ceil(width / (FRAME + GAP)) + (loop ? 0 : 1);
+  const offset = loop ? 0 : -vary(seed, 1) * FRAME;
   const from = vary(seed, 2) * 0.3;
   const hill = 0.55 + vary(seed, 3) * 0.2;
   const frames: string[] = [];
@@ -43,7 +50,7 @@ export function filmStrip(width: number, height: number, seed: number): string {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4046"/><stop offset="1" stop-color="#a3abb3"/></linearGradient>` +
-    `<mask id="cut"><rect width="${width}" height="${height}" rx="3" fill="#fff"/><g fill="#000">${holes.join("")}</g></mask></defs>` +
+    `<mask id="cut"><rect width="${width}" height="${height}" rx="${loop ? 0 : 3}" fill="#fff"/><g fill="#000">${holes.join("")}</g></mask></defs>` +
     `<g mask="url(#cut)"><rect width="${width}" height="${height}" fill="#2a2e32"/>${frames.join("")}</g></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
